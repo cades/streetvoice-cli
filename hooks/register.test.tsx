@@ -1,0 +1,290 @@
+import { expect, mock, test } from 'claude-code/testing'
+import type { TestBody } from 'claude-code/testing'
+import type { On } from 'claude-code'
+
+const PANE = {
+  plugin: 'streetvoice',
+  component: 'Pane',
+  requestId: 'streetvoice',
+  surface: 'terminal',
+  props: {
+    title: 'StreetVoice',
+    isFocused: true,
+    bodyColumns: 56,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 40 },
+    view: {},
+  },
+} as const
+
+const rawSong = (id: number) => ({
+  type: 'song',
+  id,
+  name: `歌${id}`,
+  length: 200,
+  user: { profile: { nickname: '樂團' } },
+  enable: true,
+  public: true,
+  is_blocked: false,
+})
+const rawPlaylist = { type: 'playlist', id: 7, name: '睡前聽', public_songs_count: 3, user: { profile: { nickname: '小明' } } }
+const pageOf = (results: unknown[]) => ({ next: null, results })
+
+type World = { cookie?: string; isExpired?: boolean; unplayable?: number[]; songIds?: number[]; liked?: number[]; isLikeRefused?: boolean }
+
+const simulate = (on: On, { cookie, isExpired = false, unplayable = [], songIds = [1, 2, 3], liked = [], isLikeRefused = false }: World) => {
+  const toVlc: string[] = []
+  const fetched: { url: string; method: string; cookie: string | undefined; csrf: string | undefined }[] = []
+  const toasts: string[] = []
+  const vlcOutput: string[] = []
+  let wakeReader: (() => void) | null = null
+  const clock = mock.clock(on)
+
+  on('command.register', () => ({ value: { command: 'streetvoice' } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.focus', { plugin: '*' }, () => ({}))
+  on('ui.status', () => ({ value: undefined }))
+  on('ui.toast', (_, e) => {
+    toasts.push(String(e.text))
+    return { value: undefined }
+  })
+  on('process.run', () => ({
+    value: { exitCode: cookie === undefined ? 44 : 0, stdout: cookie ? encodeURIComponent(cookie) : '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
+  }))
+  on('process.open', () => ({ value: { token: 'vlc' } }) as never)
+  on('process.send', (_, e) => {
+    toVlc.push((e as unknown as { text: string }).text)
+    return { value: undefined } as never
+  })
+  on('process.read', async () => {
+    while (vlcOutput.length === 0) await new Promise<void>(resolve => (wakeReader = resolve))
+    return { value: { stream: 'stdout', text: vlcOutput.shift() } } as never
+  })
+  on('http.fetch', (_, e) => {
+    fetched.push({ url: e.url, method: e.init?.method ?? 'GET', cookie: e.init?.headers?.Cookie, csrf: e.init?.headers?.['X-CSRFToken'] })
+    const reply = (status: number, body: unknown) => ({
+      value: { status, ok: status < 300, headers: {}, text: JSON.stringify(body) },
+    })
+    const songId = Number(/song\/(\d+)\/hls/.exec(e.url)?.[1])
+    if (songId) {
+      return unplayable.includes(songId)
+        ? reply(404, {})
+        : reply(200, { file: `https://akhls.streetvoice.com/${songId}.m3u8` })
+    }
+    if (e.url.endsWith('/accounts/login/')) {
+      const text = '<input type="hidden" name="csrfmiddlewaretoken" value="tok">'
+      return { value: { status: 200, ok: true, headers: {}, text } }
+    }
+    if (e.url.includes('/like_status/')) {
+      const { ids } = JSON.parse(String(e.init?.body)) as { ids: number[] }
+      return reply(200, ids.map(id => ({ id, is_like: liked.includes(id) })))
+    }
+    if (/song\/\d+\/likes/.test(e.url)) return isLikeRefused ? reply(403, {}) : reply(200, {})
+    if (e.url.includes('/user/me/') && isExpired) return reply(403, {})
+    if (e.url.includes('/subscribed_playlists/')) return reply(200, pageOf([{ id: 1, playlist: rawPlaylist }]))
+    if (e.url.includes('/user/me/playlists/')) return reply(200, pageOf([]))
+    if (e.url.includes('/playlist/7/songs/')) {
+      return reply(200, pageOf(songIds.map(id => ({ type: 'playlist_song', id: id + 100, song: rawSong(id) }))))
+    }
+    return reply(404, {})
+  })
+
+  return {
+    toVlc,
+    fetched,
+    toasts,
+    clock,
+    vlcSays: async (text: string) => {
+      vlcOutput.push(text)
+      wakeReader?.()
+      await clock.settle()
+    },
+  }
+}
+
+const report = (songId: number, elapsed: number) =>
+  `200\r\n${elapsed}\r\n( new input: https://akhls.streetvoice.com/${songId}.m3u8 )\r\n( state playing )\r\n`
+const STOPPED = '\r\n\r\n( state stopped )\r\n'
+
+const openPane = async ($: Parameters<TestBody>[0], clock: ReturnType<typeof mock.clock>) => {
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'streetvoice', args: '' } as never)
+  await clock.settle()
+  return $.ui.mount(PANE)
+}
+
+test('without an account the pane offers to sign in', async ($, on) => {
+  const { clock, fetched } = simulate(on, {})
+  const ui = await openPane($, clock)
+  expect(await ui.find({ key: 'sign-in' })).toBeDefined()
+  expect(fetched).toEqual([])
+  await ui.unmount()
+})
+
+test('an expired account asks to sign in again', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=old', isExpired: true })
+  const ui = await openPane($, clock)
+  expect(await ui.find({ type: 'Text', text: /登入過期/ })).toBeDefined()
+  expect(await ui.find({ key: 'sign-in' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a saved playlist plays through, one song after another', async ($, on) => {
+  const { clock, toVlc, fetched, vlcSays } = simulate(on, { cookie: 'sessionid=abc' })
+  const ui = await openPane($, clock)
+
+  await ui.press({ key: 'playlist-0-7' })
+  await clock.settle()
+  await ui.press({ key: 'song-0' })
+  await clock.settle()
+  expect(toVlc).toEqual(['clear\nadd https://akhls.streetvoice.com/1.m3u8\n'])
+
+  await vlcSays(report(1, 5))
+  await vlcSays(STOPPED)
+  expect(toVlc.at(-1)).toBe('clear\nadd https://akhls.streetvoice.com/2.m3u8\n')
+
+  await vlcSays(STOPPED)
+  expect(toVlc.at(-1)).toBe('clear\nadd https://akhls.streetvoice.com/2.m3u8\n')
+
+  const reads = fetched.filter(({ url, method }) => method === 'GET' && url.includes('/api/'))
+  expect(reads.every(({ cookie }) => cookie === 'sessionid=abc')).toBe(true)
+  expect(fetched.filter(({ url }) => url.includes('/hls/')).every(({ cookie }) => cookie === undefined)).toBe(true)
+  await ui.unmount()
+})
+
+test('a song that cannot be played is skipped', async ($, on) => {
+  const { clock, toVlc, toasts } = simulate(on, { cookie: 'sessionid=abc', unplayable: [1] })
+  const ui = await openPane($, clock)
+  await ui.press({ key: 'playlist-0-7' })
+  await clock.settle()
+  await ui.press({ key: 'song-0' })
+  await clock.settle()
+  expect(toasts.some(text => text.includes('跳過「歌1」'))).toBe(true)
+  expect(toVlc).toEqual(['clear\nadd https://akhls.streetvoice.com/2.m3u8\n'])
+  await ui.unmount()
+})
+
+test('three unplayable songs in a row stop the player', async ($, on) => {
+  const { clock, toVlc } = simulate(on, {
+    cookie: 'sessionid=abc',
+    unplayable: [1, 2, 3, 4],
+    songIds: [1, 2, 3, 4, 5],
+  })
+  const ui = await openPane($, clock)
+  await ui.press({ key: 'playlist-0-7' })
+  await clock.settle()
+  await ui.press({ key: 'song-0' })
+  await clock.settle()
+  expect(toVlc).toEqual([])
+  expect(await ui.find({ type: 'Text', text: /連續 3 首播不了/ })).toBeDefined()
+  await ui.unmount()
+})
+
+const playFirstSong = async (ui: Awaited<ReturnType<typeof openPane>>, clock: ReturnType<typeof mock.clock>) => {
+  await ui.press({ key: 'playlist-0-7' })
+  await clock.settle()
+  await ui.press({ key: 'song-0' })
+  await clock.settle()
+}
+
+test('the heart likes the current song, then takes it back', async ($, on) => {
+  const { clock, fetched } = simulate(on, { cookie: 'sessionid=abc' })
+  const ui = await openPane($, clock)
+  await playFirstSong(ui, clock)
+  expect((await ui.find({ key: 'heart' }))?.text).toContain('♡')
+
+  await ui.press({ key: 'heart' })
+  await clock.settle()
+  expect((await ui.find({ key: 'heart' }))?.text).toContain('♥')
+  await ui.press({ key: 'heart' })
+  await clock.settle()
+  expect((await ui.find({ key: 'heart' }))?.text).toContain('♡')
+
+  const writes = fetched.filter(({ url }) => url.endsWith('/song/1/likes/'))
+  expect(writes.map(({ method }) => method)).toEqual(['POST', 'DELETE'])
+  expect(writes[0]).toEqual({
+    url: 'https://streetvoice.com/api/v5/song/1/likes/',
+    method: 'POST',
+    cookie: 'sessionid=abc; csrf-token=tok',
+    csrf: 'tok',
+  })
+  await ui.unmount()
+})
+
+test('a song liked earlier shows a full heart', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc', liked: [1] })
+  const ui = await openPane($, clock)
+  await playFirstSong(ui, clock)
+  expect((await ui.find({ key: 'heart' }))?.text).toContain('♥')
+  await ui.unmount()
+})
+
+test('a refused like leaves the heart as it was and says so', async ($, on) => {
+  const { clock, toasts } = simulate(on, { cookie: 'sessionid=abc', isLikeRefused: true })
+  const ui = await openPane($, clock)
+  await playFirstSong(ui, clock)
+  await ui.press({ key: 'heart' })
+  await clock.settle()
+  expect((await ui.find({ key: 'heart' }))?.text).toContain('♡')
+  expect(toasts.some(text => text.includes('403'))).toBe(true)
+  await ui.unmount()
+})
+
+const lastSongSent = (toVlc: string[]) => toVlc.filter(text => text.startsWith('clear')).at(-1)
+const playing = (songId: number) => `clear\nadd https://akhls.streetvoice.com/${songId}.m3u8\n`
+
+test('without repeat the player stops after the last song', async ($, on) => {
+  const { clock, toVlc, vlcSays } = simulate(on, { cookie: 'sessionid=abc', songIds: [1] })
+  const ui = await openPane($, clock)
+  await playFirstSong(ui, clock)
+  await vlcSays(report(1, 5))
+  await vlcSays(STOPPED)
+  expect(toVlc).toEqual([playing(1)])
+  expect(await ui.find({ type: 'Text', text: /播完了/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('repeating all goes from the last song back to the first, and the other way', async ($, on) => {
+  const { clock, toVlc, vlcSays } = simulate(on, { cookie: 'sessionid=abc', songIds: [1, 2] })
+  const ui = await openPane($, clock)
+  await playFirstSong(ui, clock)
+  await ui.press({ key: 'repeat' })
+  await clock.settle()
+  expect((await ui.find({ key: 'repeat' }))?.text).toContain('全部')
+
+  await vlcSays(report(1, 5))
+  await vlcSays(STOPPED)
+  expect(lastSongSent(toVlc)).toBe(playing(2))
+  await vlcSays(report(2, 5))
+  await vlcSays(STOPPED)
+  expect(lastSongSent(toVlc)).toBe(playing(1))
+
+  await ui.press({ key: 'previous' })
+  await clock.settle()
+  expect(lastSongSent(toVlc)).toBe(playing(2))
+  await ui.unmount()
+})
+
+test('repeating one replays the song until the person skips it', async ($, on) => {
+  const { clock, toVlc, vlcSays } = simulate(on, { cookie: 'sessionid=abc', songIds: [1, 2] })
+  const ui = await openPane($, clock)
+  await playFirstSong(ui, clock)
+  await ui.press({ key: 'repeat' })
+  await ui.press({ key: 'repeat' })
+  await clock.settle()
+  expect((await ui.find({ key: 'repeat' }))?.text).toContain('單首')
+
+  await vlcSays(report(1, 5))
+  await vlcSays(STOPPED)
+  expect(toVlc).toEqual([playing(1), playing(1)])
+
+  await ui.press({ key: 'next' })
+  await clock.settle()
+  expect(lastSongSent(toVlc)).toBe(playing(2))
+
+  await ui.press({ key: 'repeat' })
+  await clock.settle()
+  expect((await ui.find({ key: 'repeat' }))?.text).toContain('關')
+  await ui.unmount()
+})

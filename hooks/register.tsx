@@ -1,0 +1,289 @@
+import { atom, read } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+
+import { createApp, FIRST_SCREEN } from '../core/app.ts'
+import type { App } from '../core/app.ts'
+import { fitPair } from '../core/fit.ts'
+import {
+  clock,
+  heartText,
+  isLikedSong,
+  nowPlayingText,
+  playedPercent,
+  REPEAT_LABEL,
+  SIGNING_IN_TEXT,
+  songText,
+  STATUS_LABEL,
+  TABS,
+} from '../core/labels.ts'
+import { currentSong, IDLE } from '../core/player.ts'
+import { CHART_STYLES } from '../core/streetvoice.ts'
+import type { Heart, Playlist, Repeat, Screen } from '../core/types.ts'
+import { createHost } from './host.ts'
+
+const PANE = 'streetvoice'
+const SCROLLBAR_COLUMNS = 3
+
+// The engine follows an atom only within the file that makes it, so host.ts makes these as well.
+const screen = atom({ plugin: 'streetvoice', key: 'screen' } as const, FIRST_SCREEN, { shape: 'screen-1' })
+const player = atom({ plugin: 'streetvoice', key: 'player' } as const, IDLE, { shape: 'player-1' })
+const repeat = atom({ plugin: 'streetvoice', key: 'repeat' } as const, 'off' as Repeat, { shape: 'repeat-1' })
+const heart = atom({ plugin: 'streetvoice', key: 'heart' } as const, null as Heart | null, { shape: 'heart-1' })
+
+const playlistKey = (groupIndex: number, playlist: Playlist) => `playlist-${groupIndex}-${playlist.id}`
+
+const firstElementOf = ({ tab, page }: Screen) => {
+  switch (page.kind) {
+    case 'songs':
+      return page.songs.length > 0 ? 'song-0' : null
+    case 'signed-out':
+      return 'sign-in'
+    case 'message':
+      return tab === 'search' ? 'keyword' : null
+    case 'playlists': {
+      if (page.hasLikes) return 'likes'
+      const groupIndex = page.groups.findIndex(group => group.playlists.length > 0)
+      const playlist = page.groups[groupIndex]?.playlists[0]
+      return playlist === undefined ? null : playlistKey(groupIndex, playlist)
+    }
+    default:
+      return null
+  }
+}
+
+async function openPane($: EngineInterface) {
+  const { isPlaced } = await $.ui.open({ id: PANE, title: 'StreetVoice', focus: true, columns: 56, rows: 24 })
+  return isPlaced
+}
+
+export const register: Register = on => {
+  let app: App | null = null
+
+  on('session.start', async ($, e, next) => {
+    if (app === null) {
+      app = createApp(
+        createHost($, async loaded => {
+          const first = firstElementOf(loaded)
+          if (first !== null) await $.ui.focus({ requestId: PANE, key: first })
+        }),
+      )
+      await app.music.forgetEarlierLoad()
+      await $.command.register({
+        name: 'streetvoice',
+        aliases: ['sv'],
+        description: '打開街聲播放器',
+        argumentHint: '[pause | next | prev | like | repeat | logout | 想搜尋的歌]',
+        immediate: true,
+      })
+    }
+
+    return next(e)
+  })
+
+  on('command.run', { command: 'streetvoice' }, async ($, e) => {
+    if (app === null) return { text: '街聲還沒準備好，等一下再試。', isTextDisplayOnly: true }
+    const wanted = e.args.trim()
+
+    if (wanted === 'pause') await app.music.togglePause()
+    else if (wanted === 'next') await app.music.skip(1)
+    else if (wanted === 'prev') await app.music.skip(-1)
+    else if (wanted === 'like') await app.toggleLike()
+    else if (wanted === 'repeat') {
+      await app.changeRepeat()
+      return { text: `循環：${REPEAT_LABEL[await read($, repeat)]}`, isTextDisplayOnly: true }
+    } else if (wanted === 'logout') await app.signOut()
+    else {
+      const isPlaced = await openPane($)
+      void (wanted === '' ? app.openTab('mine') : app.search(wanted))
+      if (!isPlaced) return { text: '視窗太窄，面板放不下。拉寬一點再試。', isTextDisplayOnly: true }
+    }
+
+    return {}
+  })
+
+  on('ui.key', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    const { tab } = await read($, screen)
+    if (tab === 'lyrics') return next(e)
+    if (e.key === 'down') return next({ ...e, action: 'abovePrompt:next' })
+    if (e.key === 'up') return next({ ...e, action: 'abovePrompt:previous' })
+    return next(e)
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    if (app === null) return next(e)
+    const { music, changeRepeat, openChart, openLikes, openPlaylist, openTab, search, signIn, toggleLike } = app
+    const { Box, Button, Input, Text } = $.ui.resolve(e)
+    const { tab, style, keyword, page } = await read($, screen)
+    const now = await read($, player)
+    const song = currentSong(now)
+    const repeating = await read($, repeat)
+    const isLiked = isLikedSong(await read($, heart), song)
+
+    const row = (title: string, note: string) => {
+      const { main, detail } = fitPair(title, note, e.props.bodyColumns - SCROLLBAR_COLUMNS)
+      return (
+        <Text>
+          {main}
+          {detail !== '' && <Text dimColor> {detail}</Text>}
+        </Text>
+      )
+    }
+
+    const body = () => {
+      switch (page.kind) {
+        case 'loading':
+          return <Text dimColor>載入中…</Text>
+        case 'message':
+          return <Text dimColor>{page.text}</Text>
+        case 'signing-in':
+          return <Text>{SIGNING_IN_TEXT}</Text>
+        case 'signed-out':
+          return (
+            <Box flexDirection="column" gap="sm">
+              <Text>{page.text}</Text>
+              <Button key="sign-in" label="登入街聲" variant="primary" onPress={() => void signIn()} />
+            </Box>
+          )
+        case 'playlists':
+          return (
+            <Box flexDirection="column">
+              {page.hasLikes && (
+                <Button key="likes" plain onPress={() => void openLikes()}>
+                  ♥ 喜歡的歌
+                </Button>
+              )}
+              {page.groups.map((group, groupIndex) => (
+                <Box flexDirection="column" marginTop={groupIndex > 0 || page.hasLikes ? 1 : 0}>
+                  <Text bold>{group.title}</Text>
+                  {group.playlists.length === 0 && <Text dimColor>還沒有歌單</Text>}
+                  {group.playlists.map(playlist => (
+                    <Button
+                      key={playlistKey(groupIndex, playlist)}
+                      plain
+                      onPress={() => void openPlaylist(playlist, tab)}
+                    >
+                      {row(playlist.title, `${playlist.songCount} 首・${playlist.owner}`)}
+                    </Button>
+                  ))}
+                </Box>
+              ))}
+            </Box>
+          )
+        case 'songs':
+          return (
+            <Box flexDirection="column">
+              {page.songs.length === 0 && <Text dimColor>沒有歌</Text>}
+              {page.songs.map((item, index) => (
+                <Button key={`song-${index}`} plain onPress={() => void music.playFrom(page.songs, index)}>
+                  {row(songText(item, index, item.id === song?.id), item.artist)}
+                </Button>
+              ))}
+            </Box>
+          )
+        case 'lyrics':
+          return <Text>{page.text}</Text>
+      }
+    }
+
+    const heading = page.kind === 'songs' || page.kind === 'lyrics' ? page.title : null
+    const parent = page.kind === 'songs' ? page.parent : null
+    const barHeight = e.surface === 'terminal' ? 1 : 0.3
+    const isBusy = now.status === 'playing' || now.status === 'loading'
+
+    return (
+      <Box flexDirection="column">
+        <Box gap={2}>
+          {TABS.map(({ id, label }, index) => (
+            <Button
+              key={`tab-${id}`}
+              plain
+              hotkey={String(index + 1)}
+              dimColor={id !== tab}
+              label={label}
+              onPress={() => void openTab(id)}
+            />
+          ))}
+        </Box>
+        {tab === 'chart' && (
+          <Box gap={1} flexWrap="wrap">
+            {CHART_STYLES.map(({ id, label }) => (
+              <Button
+                key={`style-${id}`}
+                plain
+                dimColor={id !== style}
+                label={label}
+                onPress={() => void openChart(id)}
+              />
+            ))}
+          </Box>
+        )}
+        {tab === 'search' && (
+          <Input
+            key="keyword"
+            label="找歌"
+            value={keyword}
+            submitLabel="搜尋"
+            autoFocus
+            onSubmit={value => void search(value.trim())}
+          />
+        )}
+        {heading !== null && (
+          <Box gap={1} marginTop={1}>
+            {parent !== null && (
+              <Button key="back" plain hotkey="b" label="返回" onPress={() => void openTab(parent)} />
+            )}
+            <Text bold>{heading}</Text>
+          </Box>
+        )}
+        <Box
+          flexDirection="column"
+          overflowY="scroll"
+          marginTop={heading === null ? 1 : 0}
+          paddingRight={SCROLLBAR_COLUMNS}
+        >
+          {body()}
+        </Box>
+        <Box flexDirection="column" marginTop={1}>
+          <Text wrap="truncate-end">{song === undefined ? '還沒放歌' : nowPlayingText(song)}</Text>
+          {now.status === 'failed' && <Text color="error">{now.reason}</Text>}
+          {song !== undefined && now.status !== 'failed' && (
+            <Box gap={1}>
+              <Box width={20} height={barHeight} backgroundColor="userMessageBackground">
+                <Box width={`${playedPercent(now)}%`} height={barHeight} backgroundColor="claude" />
+              </Box>
+              <Text dimColor>{`${clock(now.elapsed)} / ${clock(now.length)} ${STATUS_LABEL[now.status]}`}</Text>
+            </Box>
+          )}
+          <Box gap={2} flexWrap="wrap">
+            <Button key="previous" hotkey="j" plain label="上一首" onPress={() => void music.skip(-1)} />
+            <Button
+              key="toggle"
+              hotkey="k"
+              plain
+              label={isBusy ? '暫停' : '播放'}
+              onPress={() => void music.togglePause()}
+            />
+            <Button key="next" hotkey="l" plain label="下一首" onPress={() => void music.skip(1)} />
+            {song !== undefined && (
+              <Button
+                key="heart"
+                hotkey="h"
+                plain
+                label={heartText(isLiked)}
+                onPress={() => void toggleLike()}
+              />
+            )}
+            <Button
+              key="repeat"
+              hotkey="r"
+              plain
+              dimColor={repeating === 'off'}
+              label={REPEAT_LABEL[repeating]}
+              onPress={() => void changeRepeat()}
+            />
+          </Box>
+        </Box>
+      </Box>
+    )
+  })
+}
