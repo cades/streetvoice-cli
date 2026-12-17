@@ -7,14 +7,15 @@
   "bin": {
     "streetvoice-cli": "./entry.js"
   },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node src/index.js",
     "test": "mocha --ui respec-given --require respec-given/na-loader"
   },
   "dependencies": {
-    "blessed": "^0.1.81",
-    "cheerio": "^1.0.0-rc.2",
-    "node-fetch": "^2.3.0"
+    "blessed": "^0.1.81"
   },
   "devDependencies": {
     "mocha": "^5.2.0",
