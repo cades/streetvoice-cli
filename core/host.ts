@@ -16,7 +16,7 @@ export type RunningProgram = {
 /** What the shared code needs from whatever it runs in: a Claude Code mod or a Node.js process. */
 export type Host = {
   state: { screen: Cell<Screen>; player: Cell<Player>; repeat: Cell<Repeat>; heart: Cell<Heart | null> }
-  /** Must not follow redirects: StreetVoice answers an expired session with one. */
+  /** Must not follow redirects. */
   fetch: (url: string, request: HttpRequest) => Promise<HttpResponse>
   run: (argv: string[]) => Promise<{ exitCode: number; stdout: string }>
   /** Rejects when the program cannot be started. */
