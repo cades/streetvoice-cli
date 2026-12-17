@@ -1,22 +1,24 @@
-const { getPlaylist, extractSongIdFromUrl, convertSongUrlToM3u8Url } = require('../src/lib');
+const { getPlaylist, getM3u8Url } = require('../src/lib');
+
+const isPlayableSong = song => Number.isInteger(song.id) && song.name.length > 0;
 
 describe('getPlaylist', () => {
-  Given('top50', () => 'https://streetvoice.com/music/charts/24hr/')
-  When('result', $ => getPlaylist($.top50))
+  When('result', () => getPlaylist())
   Then($ => Array.isArray($.result))
   And($ => $.result.length === 50)
-  And($ => 'name' in $.result[0])
-  And($ => 'href' in $.result[0])
+  And($ => $.result.every(isPlayableSong))
 })
 
-describe('extractSongIdFromUrl', () => {
-  Given('songUrl', () => 'https://streetvoice.com/goodband/songs/392681/')
-  When('songId', $ => extractSongIdFromUrl($.songUrl))
-  Then($ => $.songId === '392681')
-})
+describe('getM3u8Url', () => {
+  context('song exists', () => {
+    When('m3u8Url', () => getM3u8Url(392681))
+    When('m3u8Content', $ => fetch($.m3u8Url).then(res => res.text()))
+    Then($ => $.m3u8Content.startsWith('#EXTM3U'))
+  })
 
-describe('convertSongUrlToM3u8Url', () => {
-  Given('songUrl', () => 'https://streetvoice.com/goodband/songs/392681/')
-  When('m3u8Url', $ => convertSongUrlToM3u8Url($.songUrl))
-  Then($ => $.m3u8Url === 'https://cfhls.streetvoice.com/music/go/od/goodband/gSkmhWjkkzA5y7dwXFs5RD.mp3.hls.mp3.m3u8')
+  context('song does not exist', () => {
+    When('result', () => getM3u8Url(0))
+    Then($ => $.result instanceof Error)
+    And($ => $.result.message.includes('404'))
+  })
 })

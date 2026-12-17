@@ -1,36 +1,22 @@
-const fetch = require('node-fetch');
-const cheerio = require('cheerio');
+const API_ROOT = 'https://streetvoice.com/api';
 
-function getPlaylist(url) {
-  return fetch(url)
-    .then(res => res.text())
-    .then(body => cheerio.load(body))
-    .then($ => {
-      const links = $('.table-song a')
-      return $(links)
-        .filter((i, link) => $(link).text() && $(link).attr('href').match(/\/songs\//))
-        .toArray()
-        .map(link => ({
-          name: $(link).text(),
-          href: $(link).attr('href')
-        }));
-    });
+async function fetchJson(url, options) {
+  const res = await fetch(url, options);
+  if (!res.ok) throw new Error(`StreetVoice responded ${res.status} for ${url}`);
+  return res.json();
 }
 
-function extractSongIdFromUrl(url) {
-  const [_, catptured] = url.match(/\/songs\/(.*)\//);
-  return catptured;
+async function getPlaylist() {
+  const { results } = await fetchJson(`${API_ROOT}/v5/chart/realtime/all/?limit=50`);
+  return results.map(({ song }) => ({ id: song.id, name: song.name }));
 }
 
-function convertSongUrlToM3u8Url(url) {
-  const songId = extractSongIdFromUrl(url);
-  return fetch(`https://streetvoice.com/api/v3/songs/${songId}/hls/`, { method: 'POST' })
-    .then(res => res.json())
-    .then(data => data.file);
+async function getM3u8Url(songId) {
+  const { file } = await fetchJson(`${API_ROOT}/v4/song/${songId}/hls/file/`, { method: 'POST' });
+  return file;
 }
 
 module.exports = {
   getPlaylist,
-  extractSongIdFromUrl,
-  convertSongUrlToM3u8Url
+  getM3u8Url
 };

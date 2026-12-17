@@ -9,7 +9,7 @@
 
 ## 安裝方式
 
-1. 請先安裝 Node.js, yarn 與 VLC
+1. 請先安裝 Node.js 18 以上, yarn 與 VLC
 2. `yarn global add streetvoice-cli`
 
 
