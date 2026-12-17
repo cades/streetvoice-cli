@@ -15,6 +15,9 @@ import type { VlcReport } from './vlc.ts'
 const REPORT_EVERY_MS = 1000
 const MAX_REPORTS_BEFORE_START = 15
 const MAX_FAILURES_IN_A_ROW = 3
+const SEEK_SETTLE_MS = 300
+const REPORTS_UNTIL_SEEK_SHOWS = 2
+const SEEK_TOLERANCE_SECONDS = 4
 
 export const IDLE: Player = { queue: [], index: 0, status: 'idle', elapsed: 0, length: 0, reason: '' }
 
@@ -37,6 +40,9 @@ export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependenci
   let reportsBeforeStart = 0
   let failuresInARow = 0
   let direction: 1 | -1 = 1
+  let pendingSeek = 0
+  let seekTimer: { cancel: () => void } | null = null
+  let uncheckedSeek: { target: number; reports: number; isRetry: boolean } | null = null
 
   const logToDebug = (error: unknown) => host.log(messageOf(error))
 
@@ -104,7 +110,7 @@ export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependenci
       await onSongEnd()
       return
     }
-    if (url !== currentUrl) return
+    if (url !== currentUrl || !(await hasSeekLanded(elapsed))) return
 
     const before = await player.read()
     const status = state === 'paused' ? 'paused' : 'playing'
@@ -131,6 +137,7 @@ export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependenci
     currentUrl = null
     hasStarted = false
     reportsBeforeStart = 0
+    uncheckedSeek = null
 
     if (song === undefined) {
       await halt('ended')
@@ -176,6 +183,33 @@ export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependenci
     else await move(1)
   }
 
+  const sendSeek = async (target: number, isRetry: boolean) => {
+    uncheckedSeek = { target, reports: 0, isRetry }
+    await tellVlc(seekCommand(target))
+  }
+
+  // While a song is still buffering, VLC sometimes lands far from where it was asked to go.
+  const hasSeekLanded = async (elapsed: number) => {
+    if (uncheckedSeek === null) return true
+    uncheckedSeek.reports += 1
+    if (uncheckedSeek.reports < REPORTS_UNTIL_SEEK_SHOWS) return false
+    const { target, isRetry } = uncheckedSeek
+    uncheckedSeek = null
+    if (isRetry || Math.abs(elapsed - target) <= SEEK_TOLERANCE_SECONDS) return true
+    await sendSeek(target, true)
+    return false
+  }
+
+  const seek = async () => {
+    const seconds = pendingSeek
+    pendingSeek = 0
+    const { status, elapsed, length } = await player.read()
+    if (status !== 'playing' && status !== 'paused') return
+    const target = Math.min(Math.max(elapsed + seconds, 0), length)
+    await sendSeek(target, false)
+    await change({ elapsed: target })
+  }
+
   return {
     forgetEarlierLoad: async () => {
       const { status } = await player.read()
@@ -204,12 +238,15 @@ export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependenci
       }
     },
 
-    seekBy: async (seconds: number) => {
-      const { status, elapsed, length } = await player.read()
-      if (status !== 'playing' && status !== 'paused') return
-      const target = Math.min(Math.max(elapsed + seconds, 0), length)
-      await tellVlc(seekCommand(target))
-      await change({ elapsed: target })
+    // VLC lands in the wrong place when seeks arrive in quick succession, so key presses add up to one.
+    seekBy: (seconds: number) => {
+      pendingSeek += seconds
+      seekTimer?.cancel()
+      const timer = host.every(SEEK_SETTLE_MS, () => {
+        timer.cancel()
+        void seek().catch(logToDebug)
+      })
+      seekTimer = timer
     },
   }
 }

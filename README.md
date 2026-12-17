@@ -70,14 +70,14 @@ git clone https://github.com/cades/streetvoice-player.git ~/.claude/skills/stree
 | `j` `k` `l` | 上一首、暫停或繼續、下一首 | 一樣 |
 | `h` | 喜歡或取消喜歡 | 一樣 |
 | `r` | 循環：關、全部、單首 | 一樣 |
-| `b` | 從歌單返回 | 一樣 |
+| `b`、Backspace | 從歌單返回 | 一樣 |
 | Esc | 從歌單返回，或取消搜尋 | 回到輸入框 |
-| 空白鍵 | 暫停或繼續 | |
-| 左右鍵 | 倒退、快轉 15 秒 | |
-| `/` | 搜尋 | |
-| Tab、Shift+Tab | 在榜單換曲風 | |
-| PageUp、PageDown、Home、End | 快速捲動 | |
-| `q`、Ctrl+C | 離開 | |
+| 空白鍵 | 暫停或繼續 | 一樣 |
+| 左右鍵 | 倒退、快轉 15 秒 | 一樣 |
+| `/` | 搜尋 | 一樣 |
+| Tab、Shift+Tab | 在榜單換曲風 | 一樣，其他頁是換按鈕 |
+| PageUp、PageDown、Home、End | 快速捲動 | 一樣 |
+| `q` | 離開（Ctrl+C 也可以） | 關掉面板，音樂照放 |
 
 ## 指令
 

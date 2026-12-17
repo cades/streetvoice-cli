@@ -1,7 +1,7 @@
 import { createAccount } from './account.ts'
 import type { Host } from './host.ts'
 import { createPlayer, currentSong, messageOf } from './player.ts'
-import { createStreetVoice, StreetVoiceError } from './streetvoice.ts'
+import { CHART_STYLES, createStreetVoice, StreetVoiceError } from './streetvoice.ts'
 import type { Send } from './streetvoice.ts'
 import type { Heart, Page, Playlist, Repeat, Screen, Song, Tab } from './types.ts'
 
@@ -167,6 +167,19 @@ export const createApp = (host: Host) => {
     changeRepeat: () => repeat.update(now => NEXT_REPEAT[now]),
     openChart,
     search,
+
+    changeStyle: async (step: 1 | -1) => {
+      const { tab, style } = await screen.read()
+      if (tab !== 'chart') return
+      const index = CHART_STYLES.findIndex(({ id }) => id === style)
+      const next = CHART_STYLES.at((index + step) % CHART_STYLES.length)
+      if (next !== undefined) await openChart(next.id)
+    },
+
+    goBack: async () => {
+      const { page } = await screen.read()
+      if (page.kind === 'songs' && page.parent !== null) await openTab(page.parent)
+    },
 
     openPlaylist: (playlist: Playlist, parent: Tab) =>
       show({}, () => songs(playlist.title, streetVoice.playlistSongs(playlist.id), parent)),

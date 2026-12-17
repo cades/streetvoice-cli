@@ -21,6 +21,8 @@ export const REPEAT_LABEL: Record<Repeat, string> = { off: '↻ 關', all: '↻ 
 
 export const SIGNING_IN_TEXT = '在跳出來的視窗登入街聲，登入好它會自己關掉。'
 
+export const SEEK_SECONDS = 15
+
 export const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 
