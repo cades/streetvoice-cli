@@ -27,7 +27,7 @@ const openSessions = async count => {
   const letTimePass = async (times = 3, awake = sessions) => {
     for (let time = 0; time < times; time++) for (const { letTimersFire } of awake) await letTimersFire()
   }
-  return { sessions, open, letTimePass }
+  return { sessions, shared, open, letTimePass }
 }
 
 const playerOf = ({ state }) => {
@@ -168,6 +168,35 @@ test('a press that a dead session never answered is carried out by the one that 
   assert.deepEqual(b.toVlc, [])
   await letTimePass(LONG_ENOUGH_TO_BE_GONE, [b])
   assert.deepEqual(b.toVlc, [playCommand(2)])
+})
+
+test('pausing music that only looks like it is playing does not start it', async () => {
+  const { sessions: [a], open, letTimePass } = await openSessions(1)
+  await a.app.music.playFrom(SONGS, 0)
+  await a.vlcPlays(1, 70)
+  await letTimePass()
+  const later = await open()
+  assert.equal(playerOf(later).status, 'playing')
+  await later.app.music.togglePause()
+  await letTimePass(LONG_ENOUGH_TO_BE_GONE, [later])
+  assert.deepEqual(later.toVlc, [])
+  assert.equal(playerOf(later).status, 'paused')
+})
+
+test('a press made just as another session takes over is not lost', async () => {
+  const { sessions: [a, b, c], shared, letTimePass } = await openSessions(3)
+  await a.app.music.playFrom(SONGS, 0)
+  await a.vlcPlays(1, 70)
+  await letTimePass()
+  await a.app.leave()
+  const { update } = shared
+  shared.update = async change => {
+    shared.update = update
+    await c.app.music.playFrom([song(9)], 0)
+    return update(change)
+  }
+  await letTimePass(3, [b])
+  assert.equal(b.toVlc.at(-1), playCommand(9))
 })
 
 test('repeat and signing in reach every session', async () => {

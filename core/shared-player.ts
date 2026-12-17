@@ -106,17 +106,20 @@ export const sharePlayer = (host: Host, vlcPlayer: LocalPlayer, { redraw, onSong
     // Music that nobody was playing when this session arrived waits for the person to press play.
     const isStranded = isRunning(seen.player)
     const player: Player = isStranded ? { ...seen.player, status: 'paused' } : seen.player
-    const now = await shared.update(latest =>
-      latest.leader === seen.leader && latest.sign === seen.sign
-        ? { ...latest, leader: me, sign: latest.sign + 1, orders: [], player }
-        : latest,
-    )
+    let orders: Order[] = []
+    const now = await shared.update(latest => {
+      if (latest.leader !== seen.leader || latest.sign !== seen.sign) return latest
+      orders = latest.orders
+      return { ...latest, leader: me, sign: latest.sign + 1, orders: [], player }
+    })
     if (now.leader !== me) return
     isLeader = true
     looksSinceSign = 0
     await mirrorPlayer(player)
     if (isStranded && hasSeenLeaderAlive) runInTurn([{ kind: 'toggle-pause' }])
-    runInTurn(seen.orders)
+    // A pause pressed while stranded music still looked like it was playing has already happened.
+    const isPauseDone = isStranded && !hasSeenLeaderAlive
+    runInTurn(isPauseDone ? orders.filter(({ kind }) => kind !== 'toggle-pause') : orders)
   }
 
   const follow = async (now: Shared) => {
