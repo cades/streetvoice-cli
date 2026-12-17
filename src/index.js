@@ -7,12 +7,16 @@ const UI = require('./ui');
 
   player.launch();
 
-  const { setTime } = UI.setup({
+  const { setTime, showPlayError } = UI.setup({
     songNameList: playlist.map(song => song.name),
     onSongSelect: async songName => {
       const song = playlist.find(song => song.name === songName);
-      const m3u8Url = await getM3u8Url(song.id);
-      player.play(m3u8Url);
+      try {
+        const m3u8Url = await getM3u8Url(song.id);
+        player.play(m3u8Url);
+      } catch (error) {
+        showPlayError(songName, error);
+      }
     },
     onTogglePause: () => {
       player.togglePause();

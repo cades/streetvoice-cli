@@ -107,6 +107,10 @@ module.exports = {
     screen.render();
 
     return {
+      showPlayError: (songName, error) => {
+        nowPlayingText.setContent(`Cannot play: ${songName} (${error.message})`);
+        screen.render();
+      },
       setTime: ({ position, duration, status }) => {
         currPosition = position;
         currDuration = duration;
