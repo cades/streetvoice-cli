@@ -47,11 +47,20 @@ streetvoice-cli
 
 ### Claude Code
 
-```sh
-git clone https://github.com/cades/streetvoice-player.git ~/.claude/skills/streetvoice
+在 Claude Code 裡輸入：
+
+```
+/plugin install streetvoice --marketplace cades/streetvoice-player
 ```
 
-開一個新對話，輸入 `/sv`，播放器會開在側邊面板。
+裝好後輸入 `/sv`，播放器會開在側邊面板。
+
+更新到最新版，在終端機執行：
+
+```sh
+claude plugin marketplace update streetvoice-player
+claude plugin update streetvoice@streetvoice-player
+```
 
 同時開好幾個 Claude Code，用的是同一個播放器：在哪個視窗按都一樣，關掉正在放歌的視窗，另一個開過 `/sv` 的視窗會接著放。全部關掉再開，會停在上次聽到的地方。
 
