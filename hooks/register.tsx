@@ -18,11 +18,13 @@ import {
 } from '../core/labels.ts'
 import { currentSong, IDLE } from '../core/player.ts'
 import { CHART_STYLES } from '../core/streetvoice.ts'
-import type { Heart, Playlist, Repeat, Screen } from '../core/types.ts'
+import type { Heart, Repeat } from '../core/types.ts'
 import { createHost } from './host.ts'
+import { KEYWORD_KEY, listKeysOf, playlistKey, shortcutFor, songKey } from './shortcuts.ts'
 
 const PANE = 'streetvoice'
 const SCROLLBAR_COLUMNS = 3
+const HELP = '空白鍵 暫停  ←→ 快轉  / 搜尋  Tab 換曲風  q 關閉'
 
 // The engine follows an atom only within the file that makes it, so host.ts makes these as well.
 const screen = atom({ plugin: 'streetvoice', key: 'screen' } as const, FIRST_SCREEN, { shape: 'screen-1' })
@@ -30,25 +32,12 @@ const player = atom({ plugin: 'streetvoice', key: 'player' } as const, IDLE, { s
 const repeat = atom({ plugin: 'streetvoice', key: 'repeat' } as const, 'off' as Repeat, { shape: 'repeat-1' })
 const heart = atom({ plugin: 'streetvoice', key: 'heart' } as const, null as Heart | null, { shape: 'heart-1' })
 
-const playlistKey = (groupIndex: number, playlist: Playlist) => `playlist-${groupIndex}-${playlist.id}`
+// The engine reports only the moves the person makes, so focusOn notes the rest.
+let focused: string | null = null
 
-const firstElementOf = ({ tab, page }: Screen) => {
-  switch (page.kind) {
-    case 'songs':
-      return page.songs.length > 0 ? 'song-0' : null
-    case 'signed-out':
-      return 'sign-in'
-    case 'message':
-      return tab === 'search' ? 'keyword' : null
-    case 'playlists': {
-      if (page.hasLikes) return 'likes'
-      const groupIndex = page.groups.findIndex(group => group.playlists.length > 0)
-      const playlist = page.groups[groupIndex]?.playlists[0]
-      return playlist === undefined ? null : playlistKey(groupIndex, playlist)
-    }
-    default:
-      return null
-  }
+async function focusOn($: EngineInterface, key: string) {
+  const { deny } = await $.ui.focus({ requestId: PANE, key })
+  if (deny === undefined) focused = key
 }
 
 async function openPane($: EngineInterface) {
@@ -63,8 +52,8 @@ export const register: Register = on => {
     if (app === null) {
       app = createApp(
         createHost($, async loaded => {
-          const first = firstElementOf(loaded)
-          if (first !== null) await $.ui.focus({ requestId: PANE, key: first })
+          const [first] = listKeysOf(loaded)
+          if (first !== undefined) await focusOn($, first)
         }),
       )
       await app.music.forgetEarlierLoad()
@@ -101,9 +90,24 @@ export const register: Register = on => {
     return {}
   })
 
+  on('ui.focus', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    const result = await next(e)
+    if (result.deny === undefined) focused = e.element ?? null
+    return result
+  })
+
   on('ui.key', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
-    const { tab } = await read($, screen)
-    if (tab === 'lyrics') return next(e)
+    const now = await read($, screen)
+    const pane = {
+      focus: (key: string) => focusOn($, key),
+      close: () => $.ui.close({ id: PANE }),
+    }
+    const shortcut = app === null ? null : shortcutFor(e, { app, screen: now, focused, pane })
+    if (shortcut !== null) {
+      void shortcut()
+      return {}
+    }
+    if (now.tab === 'lyrics') return next(e)
     if (e.key === 'down') return next({ ...e, action: 'abovePrompt:next' })
     if (e.key === 'up') return next({ ...e, action: 'abovePrompt:previous' })
     return next(e)
@@ -174,7 +178,7 @@ export const register: Register = on => {
             <Box flexDirection="column">
               {page.songs.length === 0 && <Text dimColor>沒有歌</Text>}
               {page.songs.map((item, index) => (
-                <Button key={`song-${index}`} plain onPress={() => void music.playFrom(page.songs, index)}>
+                <Button key={songKey(index)} plain onPress={() => void music.playFrom(page.songs, index)}>
                   {row(songText(item, index, item.id === song?.id), item.artist)}
                 </Button>
               ))}
@@ -219,7 +223,7 @@ export const register: Register = on => {
         )}
         {tab === 'search' && (
           <Input
-            key="keyword"
+            key={KEYWORD_KEY}
             label="找歌"
             value={keyword}
             submitLabel="搜尋"
@@ -282,6 +286,9 @@ export const register: Register = on => {
               onPress={() => void changeRepeat()}
             />
           </Box>
+          <Text dimColor wrap="truncate-end">
+            {HELP}
+          </Text>
         </Box>
       </Box>
     )
