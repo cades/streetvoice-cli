@@ -1,6 +1,22 @@
 {
   "name": "streetvoice-cli",
-  "version": "1.1.0",
+  "version": "2.0.0",
+  "description": "在終端機聽 StreetVoice 街聲（非官方）",
+  "keywords": [
+    "streetvoice",
+    "街聲",
+    "music",
+    "player",
+    "cli",
+    "terminal",
+    "vlc"
+  ],
+  "homepage": "https://github.com/cades/streetvoice-player#readme",
+  "bugs": "https://github.com/cades/streetvoice-player/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cades/streetvoice-player.git"
+  },
   "author": "cadeskao",
   "license": "MIT",
   "type": "module",
