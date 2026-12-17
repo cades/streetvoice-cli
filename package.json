@@ -1,24 +1,32 @@
 {
   "name": "streetvoice-cli",
   "version": "1.1.0",
-  "main": "index.js",
   "author": "cadeskao",
   "license": "MIT",
+  "type": "module",
   "bin": {
-    "streetvoice-cli": "./entry.js"
+    "streetvoice-cli": "dist/cli/index.js"
   },
+  "files": [
+    "dist"
+  ],
   "engines": {
     "node": ">=18"
   },
   "scripts": {
-    "start": "node src/index.js",
-    "test": "mocha --ui respec-given --require respec-given/na-loader"
+    "start": "node cli/index.ts",
+    "build": "rm -rf dist && tsc -p cli",
+    "typecheck": "tsc -p cli --noEmit",
+    "test": "node --test 'test/*.test.js'",
+    "test:mod": "claude plugin test .",
+    "prepublishOnly": "npm run build"
   },
   "dependencies": {
     "blessed": "^0.1.81"
   },
   "devDependencies": {
-    "mocha": "^5.2.0",
-    "respec-given": "^1.2.1"
+    "@types/blessed": "^0.1.27",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
   }
 }

@@ -1,0 +1,53 @@
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
+
+import { FIRST_SCREEN } from '../core/app.ts'
+import type { Host } from '../core/host.ts'
+import { IDLE } from '../core/player.ts'
+import type { Heart, Repeat } from '../core/types.ts'
+
+// The engine follows an atom only within the file that makes it, so register.tsx makes these as well.
+const screen = atom({ plugin: 'streetvoice', key: 'screen' } as const, FIRST_SCREEN, { shape: 'screen-1' })
+const player = atom({ plugin: 'streetvoice', key: 'player' } as const, IDLE, { shape: 'player-1' })
+const repeat = atom({ plugin: 'streetvoice', key: 'repeat' } as const, 'off' as Repeat, { shape: 'repeat-1' })
+const heart = atom({ plugin: 'streetvoice', key: 'heart' } as const, null as Heart | null, { shape: 'heart-1' })
+
+export function createHost($: EngineInterface, onPageLoaded: Host['onPageLoaded']): Host {
+  return {
+    state: {
+      screen: { read: () => read($, screen), update: change => update($, screen, change) },
+      player: { read: () => read($, player), update: change => update($, player, change) },
+      repeat: { read: () => read($, repeat), update: change => update($, repeat, change) },
+      heart: { read: () => read($, heart), update: change => update($, heart, change) },
+    },
+
+    fetch: (url, request) => $.http.fetch(url, { ...request, redirect: 'manual' }),
+
+    run: argv => $.process.run(argv),
+
+    open: async argv => {
+      const { token } = await $.process.open({ argv })
+      const output = async function* () {
+        while (true) {
+          const piece = await $.process.read({ token })
+          if ('exit' in piece) return
+          if (piece.stream === 'stdout' && 'text' in piece) yield piece.text
+        }
+      }
+      return { output: output(), send: text => $.process.send({ token, text }) }
+    },
+
+    openSignInWindow: async () => {
+      const window = $.process.spawn({ argv: ['node', `${$.plugin.root}/login/cli.mjs`] })
+      let stderr = ''
+      for await (const { stream, text } of window) if (stream === 'stderr') stderr += text
+      return { exitCode: (await window.result).code, stderr }
+    },
+
+    every: (milliseconds, task) => $.clock.every(milliseconds, task),
+    toast: text => $.ui.toast(text),
+    log: text => $.ui.log(text, { to: 'debug' }),
+    showNowPlaying: text => $.ui.status(text),
+    onPageLoaded,
+  }
+}
