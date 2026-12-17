@@ -18,7 +18,7 @@ const press = (key: string, screen: Screen, focused: string | null = null, modif
     search: note('search'),
     changeStyle: note('style'),
     goBack: note('back'),
-    music: { togglePause: note('pause'), seekBy: (seconds: number) => void done.push(`seek ${seconds}`) },
+    music: { togglePause: note('pause'), seekBy: async (seconds: number) => void done.push(`seek ${seconds}`) },
   }
   shortcutFor({ key, ...modifiers }, { app, screen, focused, pane: { focus: note('focus'), close: note('close') } })?.()
   return done[0] ?? null

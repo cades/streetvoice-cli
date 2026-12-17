@@ -40,7 +40,7 @@ export const closePrograms = () => {
   for (const child of children) child.kill()
 }
 
-export type Abilities = Omit<Host, 'state' | 'toast' | 'log' | 'showNowPlaying' | 'onPageLoaded'>
+export type Abilities = Omit<Host, 'state' | 'shared' | 'toast' | 'log' | 'showNowPlaying' | 'onPageLoaded'>
 
 export const nodeAbilities: Abilities = {
   fetch: async (url, request) => {

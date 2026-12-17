@@ -56,7 +56,8 @@ export const register: Register = on => {
           if (first !== undefined) await focusOn($, first)
         }),
       )
-      await app.music.forgetEarlierLoad()
+      const isReloaded = (await read($, screen)).page.kind !== 'loading' || (await read($, player)).status !== 'idle'
+      if (isReloaded) await app.join()
       await $.command.register({
         name: 'streetvoice',
         aliases: ['sv'],
@@ -69,9 +70,16 @@ export const register: Register = on => {
     return next(e)
   })
 
+  on('session.end', async ($, e, next) => {
+    const isProcessGoingOn = e.reason === 'clear' || e.reason === 'resume'
+    if (!isProcessGoingOn) await app?.leave()
+    return next(e)
+  })
+
   on('command.run', { command: 'streetvoice' }, async ($, e) => {
     if (app === null) return { text: '街聲還沒準備好，等一下再試。', isTextDisplayOnly: true }
     const wanted = e.args.trim()
+    await app.join()
 
     if (wanted === 'pause') await app.music.togglePause()
     else if (wanted === 'next') await app.music.skip(1)

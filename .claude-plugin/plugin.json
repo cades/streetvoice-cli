@@ -1,6 +1,9 @@
 {
   "name": "streetvoice",
-  "version": "0.1.0",
-  "description": "在 Claude Code 側邊面板聽 StreetVoice 街聲",
+  "description": "在 Claude Code 側邊面板聽 StreetVoice 街聲（非官方）",
+  "author": { "name": "cades", "url": "https://github.com/cades" },
+  "homepage": "https://github.com/cades/streetvoice-player",
+  "repository": "https://github.com/cades/streetvoice-player",
+  "license": "MIT",
   "types": "./types/index.d.ts"
 }

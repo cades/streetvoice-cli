@@ -1,6 +1,8 @@
 import { createAccount } from './account.ts'
 import type { Host } from './host.ts'
+import { remember } from './memory.ts'
 import { createPlayer, currentSong, messageOf } from './player.ts'
+import { sharePlayer } from './shared-player.ts'
 import { CHART_STYLES, createStreetVoice, StreetVoiceError } from './streetvoice.ts'
 import type { Send } from './streetvoice.ts'
 import type { Heart, Page, Playlist, Repeat, Screen, Song, Tab } from './types.ts'
@@ -11,8 +13,10 @@ const NEXT_REPEAT: Record<Repeat, Repeat> = { off: 'all', all: 'one', one: 'off'
 
 export const FIRST_SCREEN: Screen = { tab: 'mine', style: 'all', keyword: '', page: { kind: 'loading' } }
 
-export const createApp = (host: Host) => {
-  const { screen, player, repeat, heart } = host.state
+export const createApp = (surroundings: Host) => {
+  const screen = remember(surroundings.state.screen)
+  const player = remember(surroundings.state.player)
+  const host = { ...surroundings, state: { ...surroundings.state, screen, player } }
   const account = createAccount(host)
 
   const logToDebug = (error: unknown) => host.log(messageOf(error))
@@ -47,11 +51,24 @@ export const createApp = (host: Host) => {
   }
 
   const streetVoice = createStreetVoice(send)
-  const music = createPlayer(host, {
+  const vlcPlayer = createPlayer(host, {
     streamUrl: streetVoice.streamUrl,
     onSongChange: () => {
       void followLyrics().catch(logToDebug)
       void refreshHeart().catch(logToDebug)
+    },
+    onSessionClosing: () => void leave().catch(logToDebug),
+  })
+  const { join, leave, tellAccountChanged, repeat, heart, music } = sharePlayer(host, vlcPlayer, {
+    redraw: async () => {
+      await screen.redraw()
+      await player.redraw()
+    },
+    onSongChange: () => void followLyrics().catch(logToDebug),
+    onAccountChange: () => {
+      account.forget()
+      csrfToken = null
+      void followAccount().catch(logToDebug)
     },
   })
   let latestPage = 0
@@ -122,6 +139,10 @@ export const createApp = (host: Host) => {
     if ((await screen.read()).tab === 'lyrics') await openTab('lyrics')
   }
 
+  const followAccount = async () => {
+    if ((await screen.read()).tab === 'mine') await openTab('mine')
+  }
+
   const showHeart = async (songId: number, isLiked: boolean) => {
     const isStillCurrent = currentSong(await player.read())?.id === songId
     if (isStillCurrent) await heart.update((): Heart => ({ songId, isLiked }))
@@ -161,6 +182,8 @@ export const createApp = (host: Host) => {
   }
 
   return {
+    join,
+    leave,
     music,
     toggleLike,
     openTab,
@@ -198,6 +221,8 @@ export const createApp = (host: Host) => {
         return
       }
       isSigningIn = false
+      csrfToken = null
+      await tellAccountChanged()
       host.toast('街聲登入好了')
       void refreshHeart().catch(logToDebug)
       await openTab('mine')
@@ -205,6 +230,8 @@ export const createApp = (host: Host) => {
 
     signOut: async () => {
       await account.signOut()
+      csrfToken = null
+      await tellAccountChanged()
       await heart.update(() => null)
       await openTab('mine')
     },

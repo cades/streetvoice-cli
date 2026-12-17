@@ -13,6 +13,10 @@ export const createAccount = ({ run, openSignInWindow }: Pick<Host, 'run' | 'ope
   return {
     cookie: () => (saved ??= readKeychain()),
 
+    forget: () => {
+      saved = null
+    },
+
     signIn: async () => {
       const { exitCode, stderr } = await openSignInWindow()
       if (exitCode !== 0) throw new Error(stderr.trim() || '登入沒有完成')

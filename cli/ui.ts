@@ -4,10 +4,11 @@ import { createApp } from '../core/app.ts'
 import { widthOf } from '../core/fit.ts'
 import { SEEK_SECONDS, TABS } from '../core/labels.ts'
 import { currentSong, messageOf } from '../core/player.ts'
+import { NOBODY_PLAYING } from '../core/shared-player.ts'
 import { countEmojiAsTwoColumns } from './blessed-emoji.ts'
 import type { Abilities } from './node-host.ts'
 import { firstCursor, moveCursor, rowsOf } from './rows.ts'
-import { createState } from './state.ts'
+import { createCell, createState } from './state.ts'
 import { bodyHeight, draw, SEARCH_LABEL, SEARCH_LINE } from './view.ts'
 
 const NOTICE_MS = 4000
@@ -96,6 +97,7 @@ export const startUi = (abilities: Abilities, keyword: string) => {
   const app = createApp({
     ...abilities,
     state,
+    shared: createCell(NOBODY_PLAYING, () => {}),
     toast,
     log: () => {},
     showNowPlaying: () => {},

@@ -1,11 +1,11 @@
 import { FIRST_SCREEN } from '../core/app.ts'
-import type { Cell } from '../core/host.ts'
+import type { SharedCell } from '../core/host.ts'
 import { IDLE } from '../core/player.ts'
 import type { Heart, Player, Repeat, Screen } from '../core/types.ts'
 
-type LocalCell<T> = Cell<T> & { now: () => T }
+type LocalCell<T> = SharedCell<T> & { now: () => T }
 
-const createCell = <T>(initial: T, onChange: () => void): LocalCell<T> => {
+export const createCell = <T>(initial: T, onChange: () => void): LocalCell<T> => {
   let value = initial
   return {
     now: () => value,
@@ -13,6 +13,7 @@ const createCell = <T>(initial: T, onChange: () => void): LocalCell<T> => {
     update: async change => {
       value = change(value)
       onChange()
+      return value
     },
   }
 }

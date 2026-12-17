@@ -1,0 +1,14 @@
+{
+  "name": "streetvoice-player",
+  "description": "在 Claude Code 側邊面板聽 StreetVoice 街聲（非官方）",
+  "owner": { "name": "cades", "url": "https://github.com/cades" },
+  "plugins": [
+    {
+      "name": "streetvoice",
+      "source": "./",
+      "description": "在側邊面板聽 StreetVoice 街聲：榜單、搜尋、歌單、歌詞，登入後可以按喜歡",
+      "category": "entertainment",
+      "homepage": "https://github.com/cades/streetvoice-player"
+    }
+  ]
+}
