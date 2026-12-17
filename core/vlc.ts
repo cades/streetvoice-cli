@@ -2,9 +2,11 @@ export const VLC_COMMANDS = ['vlc', '/Applications/VLC.app/Contents/MacOS/VLC']
 export const VLC_ARGUMENTS = ['-I', 'rc', '--no-repeat', '--no-loop']
 export const REPORT_REQUEST = 'get_length\nget_time\nstatus\n'
 
-export const playCommand = (url: string) => `clear\nadd ${url}\n`
+export const playCommand = (url: string, startAt: number) =>
+  `clear\nadd ${url}${startAt > 0 ? ` :start-time=${startAt}` : ''}\n`
 export const seekCommand = (seconds: number) => `seek ${seconds}\n`
 export const TOGGLE_PAUSE = 'pause\n'
+export const QUIT = 'quit\n'
 
 export type VlcReport = { state: string; url: string | null; length: number; elapsed: number }
 

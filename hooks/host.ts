@@ -4,7 +4,11 @@ import type { EngineInterface } from 'claude-code'
 import { FIRST_SCREEN } from '../core/app.ts'
 import type { Host } from '../core/host.ts'
 import { IDLE } from '../core/player.ts'
+import { NOBODY_PLAYING } from '../core/shared-player.ts'
+import type { Shared } from '../core/shared-player.ts'
 import type { Heart, Repeat } from '../core/types.ts'
+
+const SHARED_KEY = 'shared-1'
 
 // The engine follows an atom only within the file that makes it, so register.tsx makes these as well.
 const screen = atom({ plugin: 'streetvoice', key: 'screen' } as const, FIRST_SCREEN, { shape: 'screen-1' })
@@ -19,6 +23,20 @@ export function createHost($: EngineInterface, onPageLoaded: Host['onPageLoaded'
       player: { read: () => read($, player), update: change => update($, player, change) },
       repeat: { read: () => read($, repeat), update: change => update($, repeat, change) },
       heart: { read: () => read($, heart), update: change => update($, heart, change) },
+    },
+
+    shared: {
+      read: async () => ((await $.store.get(SHARED_KEY)) as Shared | undefined) ?? NOBODY_PLAYING,
+      update: async change => {
+        while (true) {
+          const { value, version } = await $.store.get(SHARED_KEY, { isVersioned: true })
+          const before = (value as Shared | undefined) ?? NOBODY_PLAYING
+          const after = change(before)
+          if (after === before) return before
+          const { isSet } = await $.store.set(SHARED_KEY, after, { ifVersion: version })
+          if (isSet) return after
+        }
+      },
     },
 
     fetch: (url, request) => $.http.fetch(url, { ...request, redirect: 'manual' }),

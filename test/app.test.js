@@ -2,66 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setImmediate as settle } from 'node:timers/promises'
 
-import { createState } from '../cli/state.ts'
-import { createApp } from '../core/app.ts'
-
-const song = (id, title = `歌${id}`) => ({ id, title, artist: '樂團', seconds: 200 })
-const playCommand = id => `clear\nadd https://akhls.streetvoice.com/${id}.m3u8\n`
-const reply = (status, body = {}) => ({ status, ok: status < 300, text: JSON.stringify(body) })
-
-const simulate = ({ cookie = null, signIn = async () => ({ exitCode: 0, stderr: '' }) } = {}) => {
-  const toVlc = []
-  const toasts = []
-  const vlcOutput = []
-  let wakeReader = () => {}
-  let signInWindows = 0
-  let timers = []
-  const state = createState(() => {})
-
-  const host = {
-    state,
-    fetch: async url => {
-      const songId = /song\/(\d+)\/hls/.exec(url)?.[1]
-      if (songId !== undefined) return reply(200, { file: `https://akhls.streetvoice.com/${songId}.m3u8` })
-      return url.includes('/user/me/') ? reply(403) : reply(404)
-    },
-    run: async () => (cookie === null ? { exitCode: 44, stdout: '' } : { exitCode: 0, stdout: cookie }),
-    open: async () => ({
-      output: (async function* () {
-        while (true) {
-          while (vlcOutput.length === 0) await new Promise(resolve => (wakeReader = resolve))
-          yield vlcOutput.shift()
-        }
-      })(),
-      send: async text => toVlc.push(text),
-    }),
-    openSignInWindow: () => {
-      signInWindows += 1
-      return signIn()
-    },
-    every: (_milliseconds, task) => {
-      timers.push(task)
-      return { cancel: () => (timers = timers.filter(timer => timer !== task)) }
-    },
-    toast: text => toasts.push(text),
-    log: () => {},
-    showNowPlaying: () => {},
-    onPageLoaded: () => {},
-  }
-
-  const vlcPlays = async (id, elapsed) => {
-    vlcOutput.push(`200\r\n${elapsed}\r\n( new input: https://akhls.streetvoice.com/${id}.m3u8 )\r\n( state playing )\r\n`)
-    wakeReader()
-    await settle()
-  }
-
-  const letTimersFire = async () => {
-    for (const task of timers) task()
-    await settle()
-  }
-
-  return { app: createApp(host), letTimersFire, state, toVlc, toasts, vlcPlays, signInWindows: () => signInWindows }
-}
+import { playCommand, simulate, song } from './simulate.js'
 
 test('songs that share a title each play themselves', async () => {
   const { app, toVlc } = simulate()
@@ -74,7 +15,7 @@ test('seeking moves from where the song is and stays inside it', async () => {
   const { app, state, toVlc, vlcPlays, letTimersFire } = simulate()
   const seeks = () => toVlc.filter(text => text.startsWith('seek'))
   const seek = async seconds => {
-    app.music.seekBy(seconds)
+    await app.music.seekBy(seconds)
     await letTimersFire()
   }
   await app.music.playFrom([song(1)], 0)
@@ -93,10 +34,10 @@ test('quick seeks reach VLC as one', async () => {
   const { app, toVlc, vlcPlays, letTimersFire } = simulate()
   await app.music.playFrom([song(1)], 0)
   await vlcPlays(1, 100)
-  app.music.seekBy(15)
-  app.music.seekBy(15)
-  app.music.seekBy(-15)
-  app.music.seekBy(15)
+  await app.music.seekBy(15)
+  await app.music.seekBy(15)
+  await app.music.seekBy(-15)
+  await app.music.seekBy(15)
   await letTimersFire()
   assert.deepEqual(toVlc.filter(text => text.startsWith('seek')), ['seek 130\n'])
 })
@@ -106,7 +47,7 @@ test('a seek that VLC gets wrong is sent once more, and stale positions do not s
   const seeks = () => toVlc.filter(text => text.startsWith('seek')).length
   await app.music.playFrom([song(1)], 0)
   await vlcPlays(1, 1)
-  app.music.seekBy(30)
+  await app.music.seekBy(30)
   await letTimersFire()
 
   await vlcPlays(1, 2)
@@ -149,7 +90,7 @@ test('going back to the account tab while signing in does not offer a second win
 })
 
 test('an expired session asks to sign in again', async () => {
-  const { app, state } = simulate({ cookie: 'sessionid=old' })
+  const { app, state } = simulate({ keychain: { cookie: 'sessionid=old' } })
   await app.openTab('mine')
   assert.equal(state.screen.now().page.kind, 'signed-out')
   assert.match(state.screen.now().page.text, /登入過期/)

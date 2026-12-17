@@ -4,6 +4,7 @@ import type { Player, Song } from './types.ts'
 import {
   createReportReader,
   playCommand,
+  QUIT,
   REPORT_REQUEST,
   seekCommand,
   TOGGLE_PAUSE,
@@ -23,16 +24,20 @@ export const IDLE: Player = { queue: [], index: 0, status: 'idle', elapsed: 0, l
 
 export const currentSong = ({ queue, index }: Player) => queue[index]
 
+export const isOver = ({ status }: Player) => status === 'idle' || status === 'ended' || status === 'failed'
+
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 type Dependencies = {
   streamUrl: (songId: number) => Promise<string>
   onSongChange: () => void
+  onSessionClosing: () => void
 }
 
-export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependencies) => {
+export const createPlayer = (host: Host, { streamUrl, onSongChange, onSessionClosing }: Dependencies) => {
   const { player, repeat } = host.state
   let vlc: Promise<RunningProgram> | null = null
+  let running: RunningProgram | null = null
   let reporting: { cancel: () => void } | null = null
   let latestRequest = 0
   let currentUrl: string | null = null
@@ -55,24 +60,35 @@ export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependenci
     await change({ status, reason, elapsed: 0 })
   }
 
+  const forgetVlc = () => {
+    reporting?.cancel()
+    reporting = null
+    running = null
+    vlc = null
+  }
+
   const listen = async (program: RunningProgram) => {
     const readReports = createReportReader()
-    try {
+    const hear = async () => {
       for await (const text of program.output) {
-        for (const report of readReports(text)) await onReport(report)
+        for (const report of readReports(text)) await onReport(report).catch(logToDebug)
       }
-    } finally {
-      reporting?.cancel()
-      reporting = null
-      vlc = null
-      if (currentUrl !== null) await halt('failed', 'VLC 被關掉了')
     }
+    const isSessionClosing = await hear().then(
+      () => false,
+      () => true,
+    )
+    if (running !== program) return
+    forgetVlc()
+    if (isSessionClosing) onSessionClosing()
+    else if (currentUrl !== null) await halt('failed', 'VLC 被關掉了')
   }
 
   const launchVlc = async () => {
     for (const command of VLC_COMMANDS) {
       const program = await host.open([command, ...VLC_ARGUMENTS]).catch(() => null)
       if (program === null) continue
+      running = program
       void listen(program).catch(logToDebug)
       reporting = host.every(REPORT_EVERY_MS, () => void requestReport().catch(logToDebug))
       return program
@@ -130,7 +146,7 @@ export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependenci
     await move(direction)
   }
 
-  const play = async (queue: Song[], index: number) => {
+  const play = async (queue: Song[], index: number, startAt = 0) => {
     latestRequest += 1
     const request = latestRequest
     const song = queue[index]
@@ -144,7 +160,7 @@ export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependenci
       return
     }
 
-    await player.update(() => ({ queue, index, status: 'loading', elapsed: 0, length: song.seconds, reason: '' }))
+    await player.update(() => ({ queue, index, status: 'loading', elapsed: startAt, length: song.seconds, reason: '' }))
     host.showNowPlaying(nowPlayingText(song))
     onSongChange()
 
@@ -160,7 +176,7 @@ export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependenci
 
     currentUrl = url
     try {
-      await tellVlc(playCommand(url))
+      await tellVlc(playCommand(url, startAt))
     } catch (error) {
       if (request === latestRequest) await halt('failed', messageOf(error))
     }
@@ -206,14 +222,18 @@ export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependenci
     const { status, elapsed, length } = await player.read()
     if (status !== 'playing' && status !== 'paused') return
     const target = Math.min(Math.max(elapsed + seconds, 0), length)
-    await sendSeek(target, false)
+    if (currentUrl !== null) await sendSeek(target, false)
     await change({ elapsed: target })
   }
 
   return {
-    forgetEarlierLoad: async () => {
-      const { status } = await player.read()
-      if (status !== 'idle') await halt('ended')
+    quit: async () => {
+      latestRequest += 1
+      currentUrl = null
+      const leaving = vlc
+      forgetVlc()
+      const program = await leaving?.catch(() => null)
+      await program?.send(QUIT)
     },
 
     playFrom: async (queue: Song[], index: number) => {
@@ -229,8 +249,10 @@ export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependenci
     },
 
     togglePause: async () => {
-      const { queue, index, status } = await player.read()
-      if (status === 'playing' || status === 'paused') {
+      const { queue, index, status, elapsed } = await player.read()
+      if (status === 'paused' && currentUrl === null) {
+        await play(queue, index, elapsed)
+      } else if (status === 'playing' || status === 'paused') {
         await tellVlc(TOGGLE_PAUSE)
         await change({ status: status === 'playing' ? 'paused' : 'playing' })
       } else if (status === 'ended' || status === 'failed') {
@@ -250,3 +272,5 @@ export const createPlayer = (host: Host, { streamUrl, onSongChange }: Dependenci
     },
   }
 }
+
+export type LocalPlayer = ReturnType<typeof createPlayer>

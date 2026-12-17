@@ -2,6 +2,8 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { NOBODY_PLAYING } from '../core/shared-player.ts'
+
 const PANE = {
   plugin: 'streetvoice',
   component: 'Pane',
@@ -30,21 +32,27 @@ const rawSong = (id: number) => ({
 const rawPlaylist = { type: 'playlist', id: 7, name: '睡前聽', public_songs_count: 3, user: { profile: { nickname: '小明' } } }
 const pageOf = (results: unknown[]) => ({ next: null, results })
 
-type World = { cookie?: string; isExpired?: boolean; unplayable?: number[]; songIds?: number[]; liked?: number[]; isLikeRefused?: boolean }
+type World = { stored?: Record<string, unknown>;  cookie?: string; isExpired?: boolean; unplayable?: number[]; songIds?: number[]; liked?: number[]; isLikeRefused?: boolean }
 
-const simulate = (on: On, { cookie, isExpired = false, unplayable = [], songIds = [1, 2, 3], liked = [], isLikeRefused = false }: World) => {
+const simulate = (on: On, { stored = {}, cookie, isExpired = false, unplayable = [], songIds = [1, 2, 3], liked = [], isLikeRefused = false }: World) => {
   const toVlc: string[] = []
   const fetched: { url: string; method: string; cookie: string | undefined; csrf: string | undefined }[] = []
   const toasts: string[] = []
   const vlcOutput: string[] = []
   let wakeReader: (() => void) | null = null
   const clock = mock.clock(on)
+  mock.store(on, stored)
+  const statuses: (string | undefined)[] = []
 
   on('command.register', () => ({ value: { command: 'streetvoice' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.focus', { plugin: '*' }, () => ({}))
-  on('ui.status', () => ({ value: undefined }))
+  on('ui.status', (_, e) => {
+    statuses.push(e.text)
+    return { value: undefined }
+  })
+  on('session.end', (_, e) => ({ sessionId: e.sessionId }))
   on('ui.toast', (_, e) => {
     toasts.push(String(e.text))
     return { value: undefined }
@@ -94,6 +102,7 @@ const simulate = (on: On, { cookie, isExpired = false, unplayable = [], songIds 
     toVlc,
     fetched,
     toasts,
+    statuses,
     clock,
     vlcSays: async (text: string) => {
       vlcOutput.push(text)
@@ -286,5 +295,39 @@ test('repeating one replays the song until the person skips it', async ($, on) =
   await ui.press({ key: 'repeat' })
   await clock.settle()
   expect((await ui.find({ key: 'repeat' }))?.text).toContain('關')
+  await ui.unmount()
+})
+
+const song = (id: number) => ({ id, title: `歌${id}`, artist: '樂團', seconds: 200 })
+const playedElsewhere = {
+  'shared-1': {
+    ...NOBODY_PLAYING,
+    leader: 'another session',
+    sign: 5,
+    repeat: 'all',
+    player: { queue: [song(1), song(2)], index: 1, status: 'playing', elapsed: 65, length: 200, reason: '' },
+  },
+}
+
+test('the pane shows what another session is playing, and its buttons go to that session', async ($, on) => {
+  const { clock, toVlc, statuses } = simulate(on, { cookie: 'sessionid=abc', stored: playedElsewhere })
+  const ui = await openPane($, clock)
+  expect(await ui.find({ type: 'Text', text: /1:05 \/ 3:20/ })).toBeDefined()
+  expect(statuses.at(-1)).toMatch(/歌2/)
+  await ui.press({ key: 'toggle' })
+  await clock.advance(1200)
+  expect(toVlc).toEqual([])
+  await ui.unmount()
+})
+
+test('closing the session gives up the song, and clearing the conversation does not', async ($, on) => {
+  const { clock, toVlc } = simulate(on, { cookie: 'sessionid=abc' })
+  const ui = await openPane($, clock)
+  await playFirstSong(ui, clock)
+  const ending = { sessionId: 'one', resume: { id: 'one' } }
+  await $.session.end({ ...ending, reason: 'clear' } as never)
+  expect(toVlc.at(-1)).not.toBe('quit\n')
+  await $.session.end({ ...ending, reason: 'prompt_input_exit' } as never)
+  expect(toVlc.at(-1)).toBe('quit\n')
   await ui.unmount()
 })
