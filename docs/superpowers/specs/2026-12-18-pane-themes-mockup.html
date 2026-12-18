@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>/sv 面板主題樣式圖</title>
+<style>
+  :root { --bg-primary: #1d1d1f; --bg-secondary: #2d2d2f; --border: #424245; --text-primary: #f5f5f7; --text-secondary: #a1a1a6 }
+  body { margin: 0; padding: 2rem; background: var(--bg-primary); color: var(--text-primary); font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif }
+  .subtitle { color: var(--text-secondary) }
+  .cards { display: grid; gap: 1rem }
+  .card { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--bg-secondary) }
+  .card-image { display: flex }
+  .card-body { padding: 1rem }
+  .card-body p { color: var(--text-secondary); font-size: .9rem }
+</style>
+</head>
+<body>
+<div id="sv">
+<style>
+  #sv .bar { display: flex; gap: .75rem; align-items: center; margin: 0 0 1rem; flex-wrap: wrap }
+  #sv .toggle { font: inherit; padding: .4rem 1rem; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-secondary); color: var(--text-primary); cursor: pointer }
+  #sv .cards { grid-template-columns: repeat(auto-fit, minmax(450px, 1fr)) }
+  #sv .card-image { aspect-ratio: auto; padding: 14px; background: #0b0b10; align-items: flex-start; justify-content: center }
+  #sv .host { border: 1px solid #3a3a42; border-radius: 6px; overflow: hidden }
+  #sv .host-title { font: 12px/22px "SF Mono", Menlo, Consolas, monospace; color: #8a8a93; background: #1b1b20; padding: 0 8px; border-bottom: 1px solid #2a2a30 }
+  #sv .pane { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12px; line-height: 16px; white-space: pre; color: #ddd }
+  #sv .r { height: 16px; overflow: hidden }
+  #sv .w { display: inline-block; width: calc(var(--cell, 7.2px) * 2); font-size: 14px; line-height: 16px; text-align: center; vertical-align: top }
+  #sv canvas { display: block }
+  #sv .flex { display: flex }
+  #sv .card-body p { line-height: 1.6 }
+  #sv ul.common { margin: .5rem 0 0 1.2rem; line-height: 1.8; color: var(--text-primary) }
+</style>
+
+<h2>/sv 面板主題樣式圖</h2>
+<p class="subtitle">三種都照面板的實際限制畫：寬 56 個字、只能用字元和顏色，動畫是一格一格的方塊字元。打開面板時游標停在「喜歡的歌」。設計文件：2026-12-18-pane-themes-design.md</p>
+
+<div class="bar">
+  <button class="toggle" id="sv-play">❚❚ 按這裡暫停，看動畫怎麼停下來</button>
+</div>
+
+<div class="cards">
+  <div class="card" data-choice="neon-street">
+    <div class="card-image"><div class="host"><div class="host-title">StreetVoice</div><div class="pane" id="pane-a"></div></div></div>
+    <div class="card-body">
+      <h3>霓虹夜街（這次不做，留作參考）</h3>
+      <p>延用 README 的 hero 圖：夜晚街景，樓房就是等化器，跟著歌跳，窗戶的燈忽明忽滅，招牌偶爾閃一下，路上有機車經過。「喜歡的歌」做成有框的大卡片，歌單每一列都有色塊和 ›。正在播放的區塊加框，進度條是桃紅、橘、黃的漸層。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="record-shop">
+    <div class="card-image"><div class="host"><div class="host-title">StreetVoice</div><div class="pane" id="pane-b"></div></div></div>
+    <div class="card-body">
+      <h3>黑膠唱片行</h3>
+      <p>暖色的咖啡、奶油、芥末黃。最上面是一張會轉的黑膠，暫停時唱臂抬起來、唱片停下。每個歌單像唱片架上的一張封套，有一小塊用方塊字元畫的封面。播放的位置在最上面，歌單在下面。</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="synthwave">
+    <div class="card-image"><div class="host"><div class="host-title">StreetVoice</div><div class="pane" id="pane-c"></div></div></div>
+    <div class="card-body">
+      <h3>合成器浪潮</h3>
+      <p>八〇年代復古未來：條紋夕陽、往你這邊捲過來的霓虹網格、桃紅配青色。游標停的那一列有一條桃紅到深紫的漸層光帶。正在播放上方有一排彩虹色的頻譜柱。</p>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top:1.5rem">
+  <h3>不管選哪一種，都會一起做的事</h3>
+  <ul class="common">
+    <li>能點進去的東西（「喜歡的歌」、每個歌單）都長成同一種「卡片或列，右邊有 ›」，一看就知道可以點，跟分組標題分得出來。</li>
+    <li>打開面板時，游標停在第一個入口，旁邊會亮一條光棒。</li>
+    <li>動畫只在播放時動，暫停就停。視窗不在前景，或系統設定了「減少動態效果」時，也不動。</li>
+    <li>等化器和頻譜是跟著播放狀態跳的動畫，不是真的在分析聲音：現在跟 VLC 溝通的方式拿不到音量資料。</li>
+  </ul>
+</div>
+
+<script>
+(() => {
+  const root = document.getElementById('sv')
+  const W = 56
+  const LH = 16
+  const FONT = 'bold 12px "SF Mono", Menlo, Consolas, monospace'
+  const probe = document.createElement('span')
+  probe.className = 'pane'
+  probe.style.cssText = 'position:absolute;visibility:hidden'
+  probe.textContent = '0'.repeat(100)
+  root.appendChild(probe)
+  const CW = probe.getBoundingClientRect().width / 100
+  probe.remove()
+  root.style.setProperty('--cell', CW + 'px')
+  const DPR = window.devicePixelRatio || 1
+
+  const WIDE = /[\u1100-\u115F\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/
+  const cw = c => (WIDE.test(c) ? 2 : 1)
+  const sw = s => [...s].reduce((n, c) => n + cw(c), 0)
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+  const toHex = a => '#' + a.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')
+  const mix = (a, b, t) => { const A = hex(a), B = hex(b); return toHex(A.map((v, i) => v + (B[i] - v) * t)) }
+  const ramp = (stops, t) => {
+    t = Math.min(1, Math.max(0, t))
+    const n = stops.length - 1
+    const i = Math.min(n - 1, Math.floor(t * n))
+    return mix(stops[i], stops[i + 1], t * n - i)
+  }
+
+  const span = (text, st) => {
+    const css = []
+    if (st.fg) css.push('color:' + st.fg)
+    if (st.bg) css.push('background:' + st.bg)
+    if (st.b) css.push('font-weight:700')
+    const inner = [...text].map(c => (cw(c) === 2 ? `<span class="w">${esc(c)}</span>` : esc(c))).join('')
+    return `<span style="${css.join(';')}">${inner}</span>`
+  }
+  const line = (segs, { bg, width = W } = {}) => {
+    let n = 0
+    let html = ''
+    for (const [t, st] of segs) {
+      n += sw(t)
+      html += span(t, { bg, ...st })
+    }
+    if (n < width) html += span(' '.repeat(width - n), { bg })
+    return `<div class="r">${html}</div>`
+  }
+  const spread = (left, right, width = W, base = {}) => {
+    const used = [...left, ...right].reduce((n, [t]) => n + sw(t), 0)
+    const paint = segs => segs.map(([t, s]) => [t, { ...base, ...s }])
+    return [...paint(left), [' '.repeat(Math.max(1, width - used)), base], ...paint(right)]
+  }
+  const gradientLine = (segs, stops, { width = W } = {}) => {
+    let col = 0
+    const out = []
+    for (const [t, st] of segs) {
+      for (const c of t) {
+        out.push([c, { ...st, bg: ramp(stops, col / (width - 1)) }])
+        col += cw(c)
+      }
+    }
+    return line(out, { width })
+  }
+
+  const raster = (cols, rows) => {
+    const el = document.createElement('canvas')
+    el.width = Math.round(cols * CW * DPR)
+    el.height = rows * LH * DPR
+    el.style.width = cols * CW + 'px'
+    el.style.height = rows * LH + 'px'
+    const ctx = el.getContext('2d')
+    ctx.scale(DPR, DPR)
+    return {
+      el,
+      px(x, y, color) {
+        ctx.fillStyle = color
+        ctx.fillRect(x * CW, (y * LH) / 2, CW + 0.6, LH / 2 + 0.6)
+      },
+      ch(x, row, s, color) {
+        ctx.fillStyle = color
+        ctx.font = FONT
+        ctx.textBaseline = 'middle'
+        ctx.fillText(s, x * CW, row * LH + LH / 2 + 1)
+      },
+    }
+  }
+
+  const cover = (art, palette) => {
+    const rows = []
+    for (let r = 0; r < art.length; r += 2) {
+      rows.push([...art[r]].map((k, x) => ['▀', { fg: palette[k], bg: palette[art[r + 1][x]] }]))
+    }
+    return rows
+  }
+
+  const eq = (i, t) => {
+    const beat = Math.pow(Math.max(0, Math.sin(t * Math.PI * 1.9)), 3)
+    const value = 0.45 * Math.abs(Math.sin(t * 2.3 + i * 0.9)) + 0.35 * Math.abs(Math.sin(t * 4.1 + i * 2.3)) + 0.4 * beat * (i % 3 === 0 ? 1 : 0.6)
+    return Math.min(1, value)
+  }
+  const hash = (a, b, c) => {
+    let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0
+    h = (h ^ (h >>> 13)) * 1274126177
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967295
+  }
+
+  const world = { playing: true, level: 1, phase: 0, elapsed: 83, length: 245, clock: 0 }
+  const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
+  // ── A 霓虹夜街 ──────────────────────────────────────────
+  const sceneA = (() => {
+    const el = document.getElementById('pane-a')
+    const bg = '#12142b', pink = '#ff4f8b', teal = '#2ec4b6', cream = '#f4f1ff', dim = '#6d7299', rule = '#2a2f5a'
+    el.style.background = bg
+    const sky = raster(W, 6)
+    const body = document.createElement('div')
+    el.append(sky.el, body)
+    const H = 12
+    const widths = [4, 3, 5, 3, 6, 4, 3, 5, 4, 3, 5, 4, 3, 4]
+    const buildings = []
+    for (let x = 0, k = 0; x < W; k++) {
+      const w = Math.min(widths[k % widths.length], W - x)
+      buildings.push({ x, w, base: 2 + ((k * 7) % 4), amp: 3 + ((k * 3) % 4), color: ['#22264a', '#2b2f5e', '#1d2045'][k % 3], peak: 0 })
+      x += w
+    }
+    const stars = [[3, 1], [9, 3], [15, 0], [22, 2], [30, 1], [37, 3], [26, 4], [11, 5], [40, 1]]
+
+    const draw = dt => {
+      const now = world.clock
+      for (let y = 0; y < H; y++) {
+        const c = mix('#0b0d22', '#262a5c', y / (H - 1))
+        for (let x = 0; x < W; x++) sky.px(x, y, c)
+      }
+      stars.forEach(([x, y], i) => sky.px(x, y, mix('#262a5c', '#fff1c9', 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(now * 1.7 + i * 2.1)))))
+      for (let y = 0; y < 8; y++) {
+        for (let x = 42; x < W; x++) {
+          const d = Math.hypot((x + 0.5 - 50) * CW, (y + 0.5 - 3.5) * (LH / 2)) / (LH / 2)
+          if (d < 2.7) sky.px(x, y, '#fff1c9')
+          else if (d < 3.7) sky.px(x, y, mix('#141735', '#fff1c9', 0.18))
+        }
+      }
+      buildings.forEach((b, i) => {
+        const h = Math.min(H - 4, Math.round(b.base + world.level * b.amp * eq(i, world.phase)))
+        b.peak = Math.max(h, b.peak - 7 * dt)
+        for (let x = b.x; x < b.x + b.w; x++) {
+          for (let y = H - 2; y >= H - 1 - h; y--) {
+            const isWindow = (x - b.x) % 2 === 1 && (H - 1 - y) % 2 === 0 && y > H - 1 - h
+            const lit = hash(x, y, Math.floor(now / (2 + (x % 3)))) < 0.42
+            sky.px(x, y, isWindow ? (lit ? '#ffd166' : '#3a3560') : b.color)
+          }
+          const peakY = H - 2 - Math.round(b.peak)
+          if (world.level > 0.05 && peakY >= 2) sky.px(x, peakY, pink)
+        }
+      })
+      for (let x = 0; x < W; x++) sky.px(x, H - 1, x % 6 < 2 ? '#3a2f3f' : '#0b0c1a')
+      const rider = ((now * 7) % (W + 12)) - 6
+      for (let x = 0; x < W; x++) {
+        if (Math.round(rider) === x) sky.px(x, H - 1, '#ffd166')
+        if (Math.round(rider) - 1 === x) sky.px(x, H - 1, '#c2386b')
+      }
+      const beat = now % 6
+      const flicker = (beat > 3.72 && beat < 3.84) || (beat > 4.02 && beat < 4.2)
+      ;[...'STREETVOICE'].forEach((c, i) => sky.ch(2 + i * 2, 0, c, flicker ? '#5a2a4a' : pink))
+    }
+
+    const chip = (key, label, isMain) => {
+      const back = isMain ? '#c2386b' : '#22264a'
+      return [[` ${key} `, { fg: isMain ? '#ffd1e1' : pink, bg: back, b: true }], [`${label} `, { fg: isMain ? '#fff' : cream, bg: back }], [' ', {}]]
+    }
+
+    const render = () => {
+      const lines = []
+      const tabs = ['我的', '榜單', '搜尋', '歌單', '歌詞']
+      const tabSegs = [[' ', {}]]
+      tabs.forEach((t, i) => {
+        if (i > 0) tabSegs.push([' ', {}])
+        if (i === 0) tabSegs.push([` ${i + 1} `, { fg: '#ffd1e1', bg: '#c2386b' }], [`${t} `, { fg: '#fff', bg: '#c2386b', b: true }])
+        else tabSegs.push([` ${i + 1} `, { fg: dim }], [`${t} `, { fg: teal }])
+      })
+      lines.push(line(tabSegs, { bg }))
+      lines.push(line([], { bg }))
+
+      const focusBar = ['▎', { fg: '#d97757' }]
+      const cardWidth = 53
+      const inner = cardWidth - 2
+      const card = '#1a1d3d'
+      lines.push(line([focusBar, [' ', {}], ['╭' + '─'.repeat(inner) + '╮', { fg: pink }]], { bg }))
+      lines.push(line([focusBar, [' ', {}], ['│', { fg: pink }], ...spread([[' ♥  ', { fg: pink, b: true }], ['喜歡的歌', { fg: cream, b: true }]], [['進入 ›', { fg: teal, b: true }], [' ', {}]], inner, { bg: card }), ['│', { fg: pink }]], { bg }))
+      lines.push(line([focusBar, [' ', {}], ['│', { fg: pink }], ...spread([['    你按過喜歡的歌都在這裡', { fg: dim }]], [], inner, { bg: card }), ['│', { fg: pink }]], { bg }))
+      lines.push(line([focusBar, [' ', {}], ['╰' + '─'.repeat(inner) + '╯', { fg: pink }]], { bg }))
+
+      const heading = t => line([['  ', {}], [t + ' ', { fg: teal, b: true }], ['─'.repeat(W - 3 - sw(t)), { fg: rule }]], { bg })
+      const playlist = (color, title, meta) => line(spread([['  ', {}], ['██', { fg: color }], [' ' + title, { fg: cream }]], [[meta, { fg: dim }], ['  ›', { fg: teal, b: true }], [' ', {}]]), { bg })
+      lines.push(line([], { bg }))
+      lines.push(heading('收藏的歌單'))
+      lines.push(playlist('#7a2e7e', '深夜開車', '24 首・小明'))
+      lines.push(playlist('#2ec4b6', '雨天的獨立樂團', '18 首・街聲編輯部'))
+      lines.push(line([], { bg }))
+      lines.push(heading('我建立的歌單'))
+      lines.push(playlist('#ff7a45', '通勤', '12 首・我'))
+      lines.push(line([], { bg }))
+
+      const label = world.playing ? ' ▶ 正在播放 ' : ' ❚❚ 已暫停 '
+      lines.push(line([['╭─', { fg: teal }], [label, { fg: teal, b: true }], ['─'.repeat(W - 3 - sw(label)) + '╮', { fg: teal }]], { bg }))
+      lines.push(line([['│ ', { fg: teal }], ...spread([['浪子回頭', { fg: '#fff', b: true }], ['  茄子蛋', { fg: pink }]], [['♥ 已喜歡', { fg: pink }]], W - 4), [' │', { fg: teal }]], { bg }))
+      const time = ` ${clock(world.elapsed)} / ${clock(world.length)}`
+      const cells = W - 4 - sw(time)
+      const played = Math.round((cells * world.elapsed) / world.length)
+      const progress = Array.from({ length: cells }, (_, i) => (i < played ? ['━', { fg: ramp(['#c2386b', '#ff7a45', '#ffd166'], i / (cells - 1)) }] : ['─', { fg: rule }]))
+      lines.push(line([['│ ', { fg: teal }], ...progress, [time, { fg: cream }], [' │', { fg: teal }]], { bg }))
+      const controls = [...chip('j', '上一首'), ...chip('k', world.playing ? '暫停' : '播放', true), ...chip('l', '下一首'), ...chip('r', '全部')]
+      lines.push(line([['│ ', { fg: teal }], ...spread(controls, [], W - 4), [' │', { fg: teal }]], { bg }))
+      lines.push(line([['╰' + '─'.repeat(W - 2) + '╯', { fg: teal }]], { bg }))
+      lines.push(line([[' Enter 進入  ←→ 快轉  h 喜歡  / 搜尋  q 關閉', { fg: dim }]], { bg }))
+      body.innerHTML = lines.join('')
+    }
+    return { draw, render }
+  })()
+
+  // ── B 黑膠唱片行 ────────────────────────────────────────
+  const sceneB = (() => {
+    const el = document.getElementById('pane-b')
+    const bg = '#1a1410', cream = '#f3e9d2', orange = '#ff7a45', mustard = '#ffd166', dim = '#8a7a66', rule = '#3a2e24', chipBg = '#2e231b'
+    el.style.background = bg
+    const top = document.createElement('div')
+    top.className = 'flex'
+    const disc = raster(18, 9)
+    const side = document.createElement('div')
+    const gap = document.createElement('div')
+    gap.style.width = CW + 'px'
+    top.append(disc.el, gap, side)
+    const body = document.createElement('div')
+    el.append(top, body)
+    let spin = 0
+
+    const draw = dt => {
+      spin += dt * world.level * Math.PI * 2 * 0.55
+      const cx = 9 * CW, cy = 9 * (LH / 2), R = 8.6 * (LH / 2)
+      for (let y = 0; y < 18; y++) {
+        for (let x = 0; x < 18; x++) {
+          const X = (x + 0.5) * CW - cx, Y = (y + 0.5) * (LH / 2) - cy
+          const r = Math.hypot(X, Y) / R
+          const a = Math.atan2(Y, X)
+          let c = bg
+          if (r < 1) {
+            c = Math.floor(r * 9) % 2 ? '#151312' : '#24201d'
+            const sheen = Math.pow(Math.max(0, Math.cos(2 * (a + 0.8))), 8)
+            c = mix(c, '#6b5d4d', sheen * 0.55)
+            if (r < 0.36) {
+              const wedge = Math.cos(a - spin) > 0.75
+              c = wedge ? mustard : orange
+            }
+            if (r < 0.08) c = cream
+          }
+          disc.px(x, y, c)
+        }
+      }
+      const pivot = [16.6, 0.6]
+      const tip = [16 - world.level * 4.5, 6 + world.level * 4.5]
+      for (let s = 0; s <= 1; s += 0.04) {
+        const x = Math.round(pivot[0] + (tip[0] - pivot[0]) * s)
+        const y = Math.round(pivot[1] + (tip[1] - pivot[1]) * s)
+        disc.px(x, y, '#c9c2b5')
+      }
+      disc.px(Math.round(pivot[0]), Math.round(pivot[1]), dim)
+    }
+
+    const chip = (key, label, isMain) => {
+      const back = isMain ? mustard : chipBg
+      return [[` ${key} `, { fg: isMain ? bg : mustard, bg: back, b: true }], [`${label} `, { fg: isMain ? bg : cream, bg: back }], [' ', {}]]
+    }
+    const heart = ['.X.X.', 'XXXXX', '.XXX.', '..X..']
+    const night = ['NNNYN', 'NNNNN', 'PPPPP', 'DODOD']
+    const rain = ['TCTTC', 'CTTCT', 'TTCTT', 'GGGGG']
+    const stripes = ['OOOOO', 'CCCCC', 'OOOOO', 'CCCCC']
+
+    const render = () => {
+      const width = 37
+      const time = ` ${clock(world.elapsed)} / ${clock(world.length)}`
+      const cells = 20
+      const played = Math.round((cells * world.elapsed) / world.length)
+      side.innerHTML = [
+        line([], { bg, width }),
+        line([[world.playing ? '▶ 正在播放' : '❚❚ 已暫停', { fg: mustard }]], { bg, width }),
+        line([['浪子回頭', { fg: cream, b: true }]], { bg, width }),
+        line([['茄子蛋', { fg: orange }], ['  ♥', { fg: '#e0565b' }]], { bg, width }),
+        line([], { bg, width }),
+        line([['█'.repeat(played), { fg: orange }], ['░'.repeat(cells - played), { fg: rule }], [time, { fg: dim }]], { bg, width }),
+        line([], { bg, width }),
+        line([...chip('j', '上一首'), ...chip('k', world.playing ? '暫停' : '播放', true), ...chip('l', '下一首')], { bg, width }),
+        line([], { bg, width }),
+      ].join('')
+
+      const lines = []
+      const tabs = ['我的', '榜單', '搜尋', '歌單', '歌詞']
+      const tabSegs = [[' ', {}]]
+      tabs.forEach((t, i) => {
+        if (i > 0) tabSegs.push([' · ', { fg: rule }])
+        tabSegs.push(i === 0 ? [` ${i + 1} ${t} `, { fg: bg, bg: mustard, b: true }] : [`${i + 1} ${t}`, { fg: dim }])
+      })
+      lines.push(line(tabSegs, { bg }))
+      lines.push(line([['┄'.repeat(W), { fg: rule }]], { bg }))
+
+      const crate = (art, palette, title, meta, isFocused) => {
+        const [top, bottom] = cover(art, palette)
+        const lead = isFocused ? ['▎', { fg: '#d97757' }] : [' ', {}]
+        lines.push(line([lead, [' ', {}], ...top, ...spread([['  ' + title, { fg: cream, b: true }]], [['›', { fg: mustard, b: true }], [' ', {}]], W - 7)], { bg }))
+        lines.push(line([lead, [' ', {}], ...bottom, ['  ' + meta, { fg: dim }]], { bg }))
+      }
+      const heading = t => lines.push(line([['  ', {}], [t + ' ', { fg: mustard, b: true }], ['─'.repeat(W - 3 - sw(t)), { fg: rule }]], { bg }))
+
+      crate(heart, { '.': '#c2386b', X: cream }, '喜歡的歌', '你按過喜歡的歌都在這裡', true)
+      heading('收藏的歌單')
+      crate(night, { N: '#1f2347', Y: '#ffd166', P: '#c2386b', D: '#0e0f1c', O: '#ff7a45' }, '深夜開車', '24 首・小明')
+      crate(rain, { T: '#1f6f68', C: '#a8e6df', G: '#12403c' }, '雨天的獨立樂團', '18 首・街聲編輯部')
+      heading('我建立的歌單')
+      crate(stripes, { O: '#ff7a45', C: '#f3e9d2' }, '通勤', '12 首・我')
+      lines.push(line([[' Enter 進入  ←→ 快轉  h 喜歡  r 循環  / 搜尋  q 關閉', { fg: dim }]], { bg }))
+      body.innerHTML = lines.join('')
+    }
+    return { draw, render }
+  })()
+
+  // ── C 合成器浪潮 ────────────────────────────────────────
+  const sceneC = (() => {
+    const el = document.getElementById('pane-c')
+    const bg = '#13072a', pink = '#ff2a6d', cyan = '#05d9e8', lav = '#d1f7ff', dim = '#7a6a9a', rule = '#2a1747'
+    el.style.background = bg
+    const sky = raster(W, 7)
+    const middle = document.createElement('div')
+    const bars = raster(W, 3)
+    const bottom = document.createElement('div')
+    el.append(sky.el, middle, bars.el, bottom)
+    const H = 14, horizon = 8
+    const peaks = Array(28).fill(0)
+    let travel = 0
+
+    const draw = dt => {
+      travel += dt * world.level
+      for (let y = 0; y < horizon; y++) {
+        const c = mix('#13072a', '#5a1460', y / (horizon - 1))
+        for (let x = 0; x < W; x++) sky.px(x, y, c)
+      }
+      const radius = 6.4
+      for (let y = 0; y < horizon; y++) {
+        for (let x = 0; x < W; x++) {
+          const d = Math.hypot((x + 0.5 - 28) * CW, (y + 0.5 - horizon) * (LH / 2)) / (LH / 2)
+          if (d > radius) continue
+          const isGap = y >= 4 && (y + Math.floor(travel * 3)) % 3 === 0
+          if (!isGap) sky.px(x, y, ramp(['#ffd166', '#ff7a45', '#ff2a6d'], (y - (horizon - radius)) / radius))
+        }
+      }
+      for (let x = 0; x < W; x++) {
+        const isSide = x < 15 || x > 40
+        if (!isSide) continue
+        const h = Math.round(1.6 + 1.3 * Math.sin(x * 0.7) + 0.8 * Math.sin(x * 1.9))
+        for (let y = horizon - 1; y > horizon - 1 - h; y--) sky.px(x, y, '#2a0f45')
+      }
+      for (let x = 0; x < W; x++) sky.px(x, horizon, pink)
+      for (let y = horizon + 1; y < H; y++) for (let x = 0; x < W; x++) sky.px(x, y, '#1a0830')
+      for (let k = -9; k <= 9; k++) {
+        for (let y = horizon + 1; y < H; y++) {
+          const x = Math.round(28 + k * 5 * ((y - horizon) / 2.2))
+          if (x >= 0 && x < W) sky.px(x, y, mix('#1a0830', cyan, 0.55))
+        }
+      }
+      for (let j = 0; j < 6; j++) {
+        const z = ((j - travel * 1.4) % 6 + 6) % 6 + 0.7
+        const y = Math.round(horizon + 4.2 / z)
+        if (y > horizon && y < H) for (let x = 0; x < W; x++) sky.px(x, y, mix('#1a0830', pink, Math.min(1, 1.2 / z + 0.25)))
+      }
+      ;[...'STREETVOICE'].forEach((c, i) => sky.ch(17 + i * 2, 0, c, ramp([cyan, lav, pink], i / 10)))
+
+      for (let y = 0; y < 6; y++) for (let x = 0; x < W; x++) bars.px(x, y, bg)
+      for (let i = 0; i < 28; i++) {
+        const h = Math.round(world.level * eq(i, world.phase * 1.3) * 6)
+        peaks[i] = Math.max(h, peaks[i] - 6 * dt)
+        const color = ramp([cyan, '#7b2cbf', pink, '#ffd166'], i / 27)
+        for (let y = 5; y > 5 - h; y--) bars.px(i * 2, y, mix(color, '#ffffff', (5 - y) / 14))
+        const peakY = 5 - Math.round(peaks[i])
+        if (world.level > 0.05 && peakY >= 0 && peakY < 5 - h + 1) bars.px(i * 2, Math.max(0, peakY), '#ffffff')
+      }
+    }
+
+    const render = () => {
+      const lines = []
+      const tabs = ['我的', '榜單', '搜尋', '歌單', '歌詞']
+      const names = [[' ', {}]]
+      const under = [[' ', {}]]
+      tabs.forEach((t, i) => {
+        if (i > 0) {
+          names.push(['   ', {}])
+          under.push(['───', { fg: rule }])
+        }
+        names.push([`${i + 1} ${t}`, i === 0 ? { fg: cyan, b: true } : { fg: dim }])
+        under.push([(i === 0 ? '━' : '─').repeat(6), { fg: i === 0 ? pink : rule }])
+      })
+      lines.push(line(names, { bg }))
+      lines.push(line(under, { bg }))
+      lines.push(line([], { bg }))
+      lines.push(gradientLine(spread([['▎', { fg: '#d97757' }], [' ♥  ', { fg: '#fff', b: true }], ['喜歡的歌', { fg: '#fff', b: true }]], [['進入 ›', { fg: '#fff', b: true }], [' ', {}]]), [pink, '#7b2cbf', bg, bg]))
+      const heading = t => line([['  ', {}], ['▍', { fg: pink }], [t, { fg: cyan, b: true }]], { bg })
+      const playlist = (title, meta) => line(spread([['     ' + title, { fg: lav }]], [[meta, { fg: dim }], ['  ›', { fg: pink, b: true }], [' ', {}]]), { bg })
+      lines.push(line([], { bg }))
+      lines.push(heading('收藏的歌單'))
+      lines.push(playlist('深夜開車', '24 首・小明'))
+      lines.push(playlist('雨天的獨立樂團', '18 首・街聲編輯部'))
+      lines.push(line([], { bg }))
+      lines.push(heading('我建立的歌單'))
+      lines.push(playlist('通勤', '12 首・我'))
+      lines.push(line([], { bg }))
+      middle.innerHTML = lines.join('')
+
+      const out = []
+      out.push(line(spread([[world.playing ? ' ▶ ' : ' ❚❚ ', { fg: pink, b: true }], ['浪子回頭', { fg: '#fff', b: true }], ['  茄子蛋', { fg: cyan }]], [['♥', { fg: pink }], [' ', {}]]), { bg }))
+      const time = ` ${clock(world.elapsed)} / ${clock(world.length)}`
+      const cells = W - 2 - sw(time)
+      const played = Math.round((cells * world.elapsed) / world.length)
+      const progress = Array.from({ length: cells }, (_, i) => {
+        if (i === played - 1) return ['█', { fg: '#ffffff' }]
+        if (i < played) return ['━', { fg: ramp([cyan, '#7b2cbf', pink], i / Math.max(1, played - 1)) }]
+        return ['─', { fg: rule }]
+      })
+      out.push(line([[' ', {}], ...progress, [time, { fg: lav }]], { bg }))
+      const chip = (key, label, isMain) => [[key, { fg: pink, b: true }], [' ' + label, { fg: isMain ? '#fff' : lav, b: isMain }], ['   ', {}]]
+      out.push(line([[' ', {}], ...chip('j', '上一首'), ...chip('k', world.playing ? '暫停' : '播放', true), ...chip('l', '下一首'), ...chip('h', '喜歡'), ...chip('r', '全部')], { bg }))
+      out.push(line([[' Enter 進入  ←→ 快轉  / 搜尋  q 關閉', { fg: dim }]], { bg }))
+      bottom.innerHTML = out.join('')
+    }
+    return { draw, render }
+  })()
+
+  const scenes = [sceneA, sceneB, sceneC]
+  const button = document.getElementById('sv-play')
+  button.addEventListener('click', () => {
+    world.playing = !world.playing
+    button.textContent = world.playing ? '❚❚ 按這裡暫停，看動畫怎麼停下來' : '▶ 按這裡繼續播放'
+    scenes.forEach(s => s.render())
+  })
+
+  let last = performance.now()
+  let sinceText = 0
+  const frame = now => {
+    const dt = Math.min(0.1, (now - last) / 1000)
+    last = now
+    world.clock += dt
+    const target = world.playing ? 1 : 0
+    world.level += (target - world.level) * Math.min(1, dt * 4)
+    if (world.playing) {
+      world.phase += dt
+      world.elapsed = (world.elapsed + dt) % world.length
+    }
+    scenes.forEach(s => s.draw(dt))
+    sinceText += dt
+    if (sinceText > 0.5) {
+      sinceText = 0
+      scenes.forEach(s => s.render())
+    }
+    requestAnimationFrame(frame)
+  }
+  scenes.forEach(s => s.render())
+  requestAnimationFrame(frame)
+})()
+</script>
+</div>
+
+</body>
+</html>
