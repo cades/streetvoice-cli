@@ -26,6 +26,7 @@ export type Control = {
 
 export type NowPlaying = {
   song: Song | undefined
+  isLiked: boolean
   status: Player['status']
   reason: string
   elapsed: number

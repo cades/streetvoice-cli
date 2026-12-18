@@ -8,7 +8,7 @@ import { currentSong, IDLE } from '../core/player.ts'
 import { CHART_STYLES } from '../core/streetvoice.ts'
 import type { Heart, Repeat, ThemeId } from '../core/types.ts'
 import { createHost } from './host.ts'
-import { SPECTRUM_SIZE, SUNSET_SIZE } from './art/frames.ts'
+import { SPECTRUM_SIZE, SUNSET_SIZE, VINYL_SIZE } from './art/frames.ts'
 import { KEYWORD_KEY, listKeysOf, playlistKey, shortcutFor, songKey } from './shortcuts.ts'
 import { DEFAULT_THEME, nextTheme, THEME_NAME, THEME_STORE_KEY, themeOf } from './themes/choice.ts'
 import type { Frame } from './themes/contract.ts'
@@ -194,7 +194,15 @@ export const register: Register = on => {
                 height={SPECTRUM_SIZE.rows}
               />
             ),
-            vinyl: null,
+            vinyl: (
+              <Client
+                key="vinyl"
+                module="./art/vinyl.tsx"
+                props={artProps}
+                width={VINYL_SIZE.columns}
+                height={VINYL_SIZE.rows}
+              />
+            ),
           }
         : { sunset: null, spectrum: null, vinyl: null }
 
@@ -203,7 +211,7 @@ export const register: Register = on => {
       columns: e.props.bodyColumns,
       listColumns: e.props.bodyColumns - SCROLLBAR_COLUMNS - CARD_BAR_COLUMNS,
       art,
-      nowPlaying: { song, status: now.status, reason: now.reason, elapsed: now.elapsed, length: now.length },
+      nowPlaying: { song, isLiked, status: now.status, reason: now.reason, elapsed: now.elapsed, length: now.length },
       controls: [
         { key: 'previous', hotkey: 'j', label: '上一首', isMain: false, isDim: false, onPress: () => void music.skip(-1) },
         {

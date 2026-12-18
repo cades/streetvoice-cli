@@ -106,15 +106,20 @@ const progress = ({ nowPlaying, columns }: Frame): Segment[] => {
 }
 
 const nowPlayingLine = ({ nowPlaying, columns }: Frame): Segment[] => {
-  const { song, status } = nowPlaying
+  const { song, isLiked, status } = nowPlaying
   if (song === undefined) return [{ text: ' ' }, { text: '還沒放歌', color: GREY_PURPLE }]
   const mark = status === 'paused' ? ' ❚❚ ' : ' ▶ '
-  const { main, detail } = fitPair(song.title, song.artist, columns - widthOf(mark) - 1)
-  return [
-    { text: mark, color: PINK, bold: true },
-    { text: main, color: WHITE, bold: true },
-    ...(detail === '' ? [] : [{ text: `  ${detail}`, color: CYAN }]),
-  ]
+  const heart = isLiked ? '♥ ' : ''
+  const { main, detail } = fitPair(song.title, song.artist, columns - widthOf(mark) - widthOf(heart) - 2)
+  return spread(
+    [
+      { text: mark, color: PINK, bold: true },
+      { text: main, color: WHITE, bold: true },
+      ...(detail === '' ? [] : [{ text: ` ${detail}`, color: CYAN }]),
+    ],
+    [{ text: heart, color: PINK }],
+    columns,
+  )
 }
 
 const bottom = (frame: Frame) => {

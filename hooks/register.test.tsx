@@ -505,3 +505,64 @@ test('VS Code gets the theme without the art', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /主題：合成器浪潮/ })).toBeDefined()
   await ui.unmount()
 })
+
+const RECORD_SHOP = { 'theme-1': 'record-shop' }
+
+test('the record shop keeps every player key', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc', stored: RECORD_SHOP })
+  const ui = await openPane($, clock)
+  for (const key of ['previous', 'toggle', 'next', 'repeat']) expect(await ui.find({ key })).toBeDefined()
+  await playFirstSong(ui, clock)
+  expect(await ui.find({ key: 'heart' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('record shop entries have a cover, a name and an arrow', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc', stored: RECORD_SHOP, playlistName: '很'.repeat(60) })
+  const ui = await openPane($, clock)
+  const likes = await ui.find({ key: 'likes' })
+  expect(likes?.text).toContain('喜歡的歌')
+  expect(likes?.text).toContain('›')
+  expect(JSON.stringify(likes)).toContain('#c2386b')
+  const playlist = await ui.find({ key: 'playlist-0-7' })
+  expect(playlist?.text).toContain('…')
+  expect(playlist?.text).toContain('›')
+  await ui.unmount()
+})
+
+test('the record spins only while a song plays', async ($, on) => {
+  const { clock, vlcSays } = simulate(on, { cookie: 'sessionid=abc', stored: RECORD_SHOP })
+  const ui = await openPane($, clock)
+  const still = await drawnIn(ui, 'vinyl')
+  await ui.advance(500)
+  expect(await drawnIn(ui, 'vinyl')).toBe(still)
+
+  await playFirstSong(ui, clock)
+  await vlcSays(report(1, 5))
+  const before = await drawnIn(ui, 'vinyl')
+  await ui.advance(500)
+  expect(await drawnIn(ui, 'vinyl')).not.toBe(before)
+  await ui.unmount()
+})
+
+test('the record shop says when nothing plays and when playback fails', async ($, on) => {
+  const { clock } = simulate(on, {
+    cookie: 'sessionid=abc',
+    stored: RECORD_SHOP,
+    unplayable: [1, 2, 3, 4],
+    songIds: [1, 2, 3, 4, 5],
+  })
+  const ui = await openPane($, clock)
+  expect(await ui.find({ type: 'Text', text: /還沒放歌/ })).toBeDefined()
+  await playFirstSong(ui, clock)
+  expect(await ui.find({ type: 'Text', text: /連續 3 首播不了/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a short pane keeps the record shop player without the record', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc', stored: RECORD_SHOP })
+  const ui = await openPane($, clock, { scroll: { offset: 0, bodyRows: 14 } })
+  expect(await ui.find({ key: 'vinyl' })).toBeUndefined()
+  expect(await ui.find({ key: 'toggle' })).toBeDefined()
+  await ui.unmount()
+})
