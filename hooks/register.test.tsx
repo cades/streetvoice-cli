@@ -3,6 +3,7 @@ import type { TestBody } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { NOBODY_PLAYING } from '../core/shared-player.ts'
+import { IDLE } from '../core/player.ts'
 
 const PANE = {
   plugin: 'streetvoice',
@@ -343,17 +344,25 @@ test('the pane starts in synthwave and says so', async ($, on) => {
   await ui.unmount()
 })
 
+const sharedWithTheme = (theme: string) => ({ 'shared-1': { ...NOBODY_PLAYING, theme } })
+
 test('a theme saved earlier is used', async ($, on) => {
-  const { clock } = simulate(on, { stored: { 'theme-1': 'record-shop' } })
+  const { clock } = simulate(on, { stored: sharedWithTheme('record-shop') })
   const ui = await openPane($, clock)
   expect(await ui.find({ type: 'Text', text: /主題：黑膠唱片行/ })).toBeDefined()
   await ui.unmount()
 })
 
-test('/sv theme switches to the next theme and names it', async ($, on) => {
+test('/sv theme switches to the next theme, names it and shares it', async ($, on) => {
+  const written: unknown[] = []
+  on('store.set', { key: 'shared-1' }, (_, e, next) => {
+    written.push(e.value)
+    return next(e)
+  })
   simulate(on, {})
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   expect(await $.command.run({ command: 'streetvoice', args: 'theme' } as never)).toMatchObject({ text: '主題：黑膠唱片行' })
+  expect(written.at(-1)).toMatchObject({ theme: 'record-shop' })
   expect(await $.command.run({ command: 'streetvoice', args: 'theme' } as never)).toMatchObject({ text: '主題：合成器浪潮' })
 })
 
@@ -372,16 +381,29 @@ test('switching themes leaves the music and the page alone', async ($, on) => {
   await ui.unmount()
 })
 
-test('a theme chosen in another window shows here within two seconds', async ($, on) => {
+test('state saved before themes existed opens in synthwave', async ($, on) => {
+  const beforeThemes = { leader: null, sign: 3, orders: [], player: IDLE, repeat: 'all', heart: null, accountChanges: 0 }
+  const { clock } = simulate(on, { stored: { 'shared-1': beforeThemes } })
+  const ui = await openPane($, clock)
+  expect(await ui.find({ type: 'Text', text: /主題：合成器浪潮/ })).toBeDefined()
+  expect((await ui.find({ key: 'repeat' }))?.text).toContain('全部')
+  await ui.unmount()
+})
+
+test('a theme chosen in another window shows here on the next look at the shared player', async ($, on) => {
   // Registered before mock.store, so it wraps it and answers first.
   let chosenElsewhere: string | undefined
-  on('store.get', { key: 'theme-1' }, (_, e, next) => (chosenElsewhere === undefined ? next(e) : { value: chosenElsewhere }))
+  on('store.get', { key: 'shared-1' }, async (_, e, next) => {
+    const answer = await next(e)
+    if (chosenElsewhere === undefined || answer.deny !== undefined) return answer
+    return { ...answer, value: { ...NOBODY_PLAYING, ...(answer.value as object | undefined), theme: chosenElsewhere } }
+  })
   const { clock } = simulate(on, {})
   const ui = await openPane($, clock)
   expect(await ui.find({ type: 'Text', text: /主題：合成器浪潮/ })).toBeDefined()
 
   chosenElsewhere = 'record-shop'
-  await clock.advance(2100)
+  await clock.advance(400)
   expect(await ui.find({ type: 'Text', text: /主題：黑膠唱片行/ })).toBeDefined()
   await ui.unmount()
 })
@@ -506,7 +528,7 @@ test('VS Code gets the theme without the art', async ($, on) => {
   await ui.unmount()
 })
 
-const RECORD_SHOP = { 'theme-1': 'record-shop' }
+const RECORD_SHOP = sharedWithTheme('record-shop')
 
 test('the record shop keeps every player key', async ($, on) => {
   const { clock } = simulate(on, { cookie: 'sessionid=abc', stored: RECORD_SHOP })

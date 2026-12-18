@@ -5,7 +5,7 @@ import { createPlayer, currentSong, messageOf } from './player.ts'
 import { sharePlayer } from './shared-player.ts'
 import { CHART_STYLES, createStreetVoice, StreetVoiceError } from './streetvoice.ts'
 import type { Send } from './streetvoice.ts'
-import type { Heart, Page, Playlist, Repeat, Screen, Song, Tab } from './types.ts'
+import type { Heart, Page, Playlist, Repeat, Screen, Song, Tab, ThemeId } from './types.ts'
 
 const ORIGIN = 'https://streetvoice.com'
 
@@ -59,7 +59,7 @@ export const createApp = (surroundings: Host) => {
     },
     onSessionClosing: () => void leave().catch(logToDebug),
   })
-  const { join, leave, tellAccountChanged, repeat, heart, music } = sharePlayer(host, vlcPlayer, {
+  const { join, leave, tellAccountChanged, repeat, heart, theme, music } = sharePlayer(host, vlcPlayer, {
     redraw: async () => {
       await screen.redraw()
       await player.redraw()
@@ -188,6 +188,7 @@ export const createApp = (surroundings: Host) => {
     toggleLike,
     openTab,
     changeRepeat: () => repeat.update(now => NEXT_REPEAT[now]),
+    changeTheme: (change: (now: ThemeId) => ThemeId) => theme.update(change),
     openChart,
     search,
 

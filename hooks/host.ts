@@ -6,7 +6,8 @@ import type { Host } from '../core/host.ts'
 import { IDLE } from '../core/player.ts'
 import { NOBODY_PLAYING } from '../core/shared-player.ts'
 import type { Shared } from '../core/shared-player.ts'
-import type { Heart, Repeat } from '../core/types.ts'
+import type { Heart, Repeat, ThemeId } from '../core/types.ts'
+import { DEFAULT_THEME } from './themes/choice.ts'
 
 const SHARED_KEY = 'shared-1'
 
@@ -15,6 +16,10 @@ const screen = atom({ plugin: 'streetvoice', key: 'screen' } as const, FIRST_SCR
 const player = atom({ plugin: 'streetvoice', key: 'player' } as const, IDLE, { shape: 'player-1' })
 const repeat = atom({ plugin: 'streetvoice', key: 'repeat' } as const, 'off' as Repeat, { shape: 'repeat-1' })
 const heart = atom({ plugin: 'streetvoice', key: 'heart' } as const, null as Heart | null, { shape: 'heart-1' })
+const theme = atom({ plugin: 'streetvoice', key: 'theme' } as const, DEFAULT_THEME as ThemeId, { shape: 'theme-1' })
+
+// State saved by an earlier version lacks the fields added since.
+const withDefaults = (stored: unknown): Shared => ({ ...NOBODY_PLAYING, ...(stored as Partial<Shared> | undefined) })
 
 export function createHost($: EngineInterface, onPageLoaded: Host['onPageLoaded']): Host {
   return {
@@ -23,14 +28,15 @@ export function createHost($: EngineInterface, onPageLoaded: Host['onPageLoaded'
       player: { read: () => read($, player), update: change => update($, player, change) },
       repeat: { read: () => read($, repeat), update: change => update($, repeat, change) },
       heart: { read: () => read($, heart), update: change => update($, heart, change) },
+      theme: { read: () => read($, theme), update: change => update($, theme, change) },
     },
 
     shared: {
-      read: async () => ((await $.store.get(SHARED_KEY)) as Shared | undefined) ?? NOBODY_PLAYING,
+      read: async () => withDefaults(await $.store.get(SHARED_KEY)),
       update: async change => {
         while (true) {
           const { value, version } = await $.store.get(SHARED_KEY, { isVersioned: true })
-          const before = (value as Shared | undefined) ?? NOBODY_PLAYING
+          const before = withDefaults(value)
           const after = change(before)
           if (after === before) return before
           const { isSet } = await $.store.set(SHARED_KEY, after, { ifVersion: version })

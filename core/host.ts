@@ -1,5 +1,5 @@
 import type { Shared } from './shared-player.ts'
-import type { Heart, Player, Repeat, Screen } from './types.ts'
+import type { Heart, Player, Repeat, Screen, ThemeId } from './types.ts'
 
 export type Cell<T> = {
   read: () => Promise<T>
@@ -23,7 +23,13 @@ export type RunningProgram = {
 
 /** What the shared code needs from whatever it runs in: a Claude Code mod or a Node.js process. */
 export type Host = {
-  state: { screen: Cell<Screen>; player: Cell<Player>; repeat: Cell<Repeat>; heart: Cell<Heart | null> }
+  state: {
+    screen: Cell<Screen>
+    player: Cell<Player>
+    repeat: Cell<Repeat>
+    heart: Cell<Heart | null>
+    theme: Cell<ThemeId>
+  }
   shared: SharedCell<Shared>
   /** Must not follow redirects. */
   fetch: (url: string, request: HttpRequest) => Promise<HttpResponse>
