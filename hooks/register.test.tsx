@@ -29,12 +29,12 @@ const rawSong = (id: number) => ({
   public: true,
   is_blocked: false,
 })
-const rawPlaylist = { type: 'playlist', id: 7, name: '睡前聽', public_songs_count: 3, user: { profile: { nickname: '小明' } } }
+const rawPlaylist = (name: string) => ({ type: 'playlist', id: 7, name, public_songs_count: 3, user: { profile: { nickname: '小明' } } })
 const pageOf = (results: unknown[]) => ({ next: null, results })
 
-type World = { stored?: Record<string, unknown>;  cookie?: string; isExpired?: boolean; unplayable?: number[]; songIds?: number[]; liked?: number[]; isLikeRefused?: boolean }
+type World = { stored?: Record<string, unknown>;  cookie?: string; isExpired?: boolean; unplayable?: number[]; songIds?: number[]; liked?: number[]; isLikeRefused?: boolean; playlistName?: string }
 
-const simulate = (on: On, { stored = {}, cookie, isExpired = false, unplayable = [], songIds = [1, 2, 3], liked = [], isLikeRefused = false }: World) => {
+const simulate = (on: On, { stored = {}, cookie, isExpired = false, unplayable = [], songIds = [1, 2, 3], liked = [], isLikeRefused = false, playlistName = '睡前聽' }: World) => {
   const toVlc: string[] = []
   const fetched: { url: string; method: string; cookie: string | undefined; csrf: string | undefined }[] = []
   const toasts: string[] = []
@@ -90,7 +90,7 @@ const simulate = (on: On, { stored = {}, cookie, isExpired = false, unplayable =
     }
     if (/song\/\d+\/likes/.test(e.url)) return isLikeRefused ? reply(403, {}) : reply(200, {})
     if (e.url.includes('/user/me/') && isExpired) return reply(403, {})
-    if (e.url.includes('/subscribed_playlists/')) return reply(200, pageOf([{ id: 1, playlist: rawPlaylist }]))
+    if (e.url.includes('/subscribed_playlists/')) return reply(200, pageOf([{ id: 1, playlist: rawPlaylist(playlistName) }]))
     if (e.url.includes('/user/me/playlists/')) return reply(200, pageOf([]))
     if (e.url.includes('/playlist/7/songs/')) {
       return reply(200, pageOf(songIds.map(id => ({ type: 'playlist_song', id: id + 100, song: rawSong(id) }))))
@@ -116,11 +116,15 @@ const report = (songId: number, elapsed: number) =>
   `200\r\n${elapsed}\r\n( new input: https://akhls.streetvoice.com/${songId}.m3u8 )\r\n( state playing )\r\n`
 const STOPPED = '\r\n\r\n( state stopped )\r\n'
 
-const openPane = async ($: Parameters<TestBody>[0], clock: ReturnType<typeof mock.clock>) => {
+type PaneProps = Partial<Omit<typeof PANE.props, 'scroll'>> & { scroll?: { offset: number; bodyRows: number } }
+
+const mountPane = ($: Parameters<TestBody>[0], props: PaneProps = {}) => $.ui.mount({ ...PANE, props: { ...PANE.props, ...props } })
+
+const openPane = async ($: Parameters<TestBody>[0], clock: ReturnType<typeof mock.clock>, props: PaneProps = {}) => {
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.command.run({ command: 'streetvoice', args: '' } as never)
   await clock.settle()
-  return $.ui.mount(PANE)
+  return mountPane($, props)
 }
 
 test('without an account the pane offers to sign in', async ($, on) => {
@@ -379,5 +383,61 @@ test('a theme chosen in another window shows here within two seconds', async ($,
   chosenElsewhere = 'record-shop'
   await clock.advance(2100)
   expect(await ui.find({ type: 'Text', text: /主題：黑膠唱片行/ })).toBeDefined()
+  await ui.unmount()
+})
+
+const FOCUS_GLOW = '"backgroundColor":"#ff2a6d"'
+
+test('liked songs and every playlist look like something to open', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc' })
+  const ui = await openPane($, clock)
+  const likes = await ui.find({ key: 'likes' })
+  expect(likes?.text).toContain('喜歡的歌')
+  expect(likes?.text).toContain('›')
+  expect(likes?.children).toContainEqual(expect.objectContaining({ type: 'Box' }))
+  expect((await ui.find({ key: 'playlist-0-7' }))?.text).toContain('›')
+  await ui.unmount()
+})
+
+test('the focused row glows and the others do not', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc' })
+  const ui = await openPane($, clock)
+  expect(JSON.stringify(await ui.find({ key: 'likes' }))).toContain(FOCUS_GLOW)
+  expect(JSON.stringify(await ui.find({ key: 'playlist-0-7' }))).not.toContain(FOCUS_GLOW)
+
+  const move = { component: 'Pane', requestId: 'streetvoice', plugin: 'streetvoice', origin: { kind: 'person' } }
+  await $.ui.focus({ ...move, element: 'playlist-0-7' } as never)
+  await clock.settle()
+  expect(JSON.stringify(await ui.find({ key: 'playlist-0-7' }))).toContain(FOCUS_GLOW)
+  expect(JSON.stringify(await ui.find({ key: 'likes' }))).not.toContain(FOCUS_GLOW)
+  await ui.unmount()
+})
+
+test('a long playlist name is cut short and keeps its arrow', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc', playlistName: '很'.repeat(60) })
+  const expectCutWithArrow = async (ui: Awaited<ReturnType<typeof mountPane>>) => {
+    const row = await ui.find({ key: 'playlist-0-7' })
+    expect(row?.text).toContain('…')
+    expect(row?.text).toContain('›')
+    await ui.unmount()
+  }
+  await expectCutWithArrow(await openPane($, clock))
+  await expectCutWithArrow(await mountPane($, { bodyColumns: 40 }))
+})
+
+test('nothing played yet says so', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc' })
+  const ui = await openPane($, clock)
+  expect(await ui.find({ type: 'Text', text: /還沒放歌/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('five hundred songs still draw', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc', songIds: Array.from({ length: 500 }, (_, index) => index + 1) })
+  const ui = await openPane($, clock)
+  await ui.press({ key: 'playlist-0-7' })
+  await clock.settle()
+  expect(await ui.drawn()).toBeDefined()
+  expect(await ui.find({ key: 'song-499' })).toBeDefined()
   await ui.unmount()
 })

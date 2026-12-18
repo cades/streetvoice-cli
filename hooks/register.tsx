@@ -3,29 +3,20 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import { createApp, FIRST_SCREEN } from '../core/app.ts'
 import type { App } from '../core/app.ts'
-import { fitPair } from '../core/fit.ts'
-import {
-  clock,
-  heartText,
-  isLikedSong,
-  nowPlayingText,
-  playedPercent,
-  REPEAT_LABEL,
-  SIGNING_IN_TEXT,
-  songText,
-  STATUS_LABEL,
-  TABS,
-} from '../core/labels.ts'
+import { heartText, isLikedSong, REPEAT_LABEL, SIGNING_IN_TEXT, TABS } from '../core/labels.ts'
 import { currentSong, IDLE } from '../core/player.ts'
 import { CHART_STYLES } from '../core/streetvoice.ts'
 import type { Heart, Repeat, ThemeId } from '../core/types.ts'
 import { createHost } from './host.ts'
 import { KEYWORD_KEY, listKeysOf, playlistKey, shortcutFor, songKey } from './shortcuts.ts'
 import { DEFAULT_THEME, nextTheme, THEME_NAME, THEME_STORE_KEY, themeOf } from './themes/choice.ts'
+import type { Frame } from './themes/contract.ts'
+import { THEMES } from './themes/index.ts'
 
 const PANE = 'streetvoice'
 const SCROLLBAR_COLUMNS = 3
-const HELP = '空白鍵 暫停  ←→ 快轉  / 搜尋  Tab 換曲風  q 關閉'
+const CARD_BAR_COLUMNS = 1
+const HELP = '←→ 快轉  / 搜尋  Tab 曲風  q 關閉'
 const THEME_SYNC_MS = 2000
 
 // The engine follows an atom only within the file that makes it, so host.ts makes these as well.
@@ -40,7 +31,10 @@ let focused: string | null = null
 
 async function focusOn($: EngineInterface, key: string) {
   const { deny } = await $.ui.focus({ requestId: PANE, key })
-  if (deny === undefined) focused = key
+  if (deny === undefined) {
+    focused = key
+    $.ui.invalidate('ui.render')
+  }
 }
 
 // The store goes first, so a sync that reads it in between never finds the old theme there.
@@ -133,7 +127,10 @@ export const register: Register = on => {
 
   on('ui.focus', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     const result = await next(e)
-    if (result.deny === undefined) focused = e.element ?? null
+    if (result.deny === undefined) {
+      focused = e.element ?? null
+      $.ui.invalidate('ui.render')
+    }
     return result
   })
 
@@ -164,54 +161,101 @@ export const register: Register = on => {
     const song = currentSong(now)
     const repeating = await read($, repeat)
     const isLiked = isLikedSong(await read($, heart), song)
-    const themeName = THEME_NAME[await read($, theme)]
+    const themeId = await read($, theme)
+    const look = THEMES[themeId]
+    const { palette } = look
+    const isBusy = now.status === 'playing' || now.status === 'loading'
 
-    const row = (title: string, note: string) => {
-      const { main, detail } = fitPair(title, note, e.props.bodyColumns - SCROLLBAR_COLUMNS)
-      return (
-        <Text>
-          {main}
-          {detail !== '' && <Text dimColor> {detail}</Text>}
-        </Text>
-      )
+    const frame: Frame = {
+      ui: { Box, Button, Text },
+      columns: e.props.bodyColumns,
+      listColumns: e.props.bodyColumns - SCROLLBAR_COLUMNS - CARD_BAR_COLUMNS,
+      art: { sunset: null, spectrum: null, vinyl: null },
+      nowPlaying: { song, status: now.status, reason: now.reason, elapsed: now.elapsed, length: now.length },
+      controls: [
+        { key: 'previous', hotkey: 'j', label: '上一首', isMain: false, isDim: false, onPress: () => void music.skip(-1) },
+        {
+          key: 'toggle',
+          hotkey: 'k',
+          label: isBusy ? '暫停' : '播放',
+          isMain: true,
+          isDim: false,
+          onPress: () => void music.togglePause(),
+        },
+        { key: 'next', hotkey: 'l', label: '下一首', isMain: false, isDim: false, onPress: () => void music.skip(1) },
+        ...(song === undefined
+          ? []
+          : [
+              {
+                key: 'heart',
+                hotkey: 'h',
+                label: heartText(isLiked),
+                isMain: false,
+                isDim: false,
+                onPress: () => void toggleLike(),
+              } as const,
+            ]),
+        {
+          key: 'repeat',
+          hotkey: 'r',
+          label: REPEAT_LABEL[repeating],
+          isMain: false,
+          isDim: repeating === 'off',
+          onPress: () => void changeRepeat(),
+        },
+      ],
+      tabs: TABS.map(({ id, label }, index) => ({
+        id,
+        label,
+        hotkey: String(index + 1),
+        isCurrent: id === tab,
+        onPress: () => void openTab(id),
+      })),
+      help: `${HELP}  t 主題：${THEME_NAME[themeId]}`,
     }
 
     const body = () => {
       switch (page.kind) {
         case 'loading':
-          return <Text dimColor>載入中…</Text>
+          return <Text color={palette.dim}>載入中…</Text>
         case 'message':
-          return <Text dimColor>{page.text}</Text>
+          return <Text color={palette.dim}>{page.text}</Text>
         case 'signing-in':
-          return <Text>{SIGNING_IN_TEXT}</Text>
+          return <Text color={palette.text}>{SIGNING_IN_TEXT}</Text>
         case 'signed-out':
           return (
             <Box flexDirection="column" gap="sm">
-              <Text>{page.text}</Text>
+              <Text color={palette.text}>{page.text}</Text>
               <Button key="sign-in" label="登入街聲" variant="primary" onPress={() => void signIn()} />
             </Box>
           )
         case 'playlists':
           return (
             <Box flexDirection="column">
-              {page.hasLikes && (
-                <Button key="likes" plain onPress={() => void openLikes()}>
-                  ♥ 喜歡的歌
-                </Button>
-              )}
+              {page.hasLikes &&
+                look.entry(frame, {
+                  key: 'likes',
+                  title: '喜歡的歌',
+                  detail: '你按過喜歡的歌都在這裡',
+                  cover: 'likes',
+                  isFocused: focused === 'likes',
+                  onPress: () => void openLikes(),
+                })}
               {page.groups.map((group, groupIndex) => (
                 <Box flexDirection="column" marginTop={groupIndex > 0 || page.hasLikes ? 1 : 0}>
-                  <Text bold>{group.title}</Text>
-                  {group.playlists.length === 0 && <Text dimColor>還沒有歌單</Text>}
-                  {group.playlists.map(playlist => (
-                    <Button
-                      key={playlistKey(groupIndex, playlist)}
-                      plain
-                      onPress={() => void openPlaylist(playlist, tab)}
-                    >
-                      {row(playlist.title, `${playlist.songCount} 首・${playlist.owner}`)}
-                    </Button>
-                  ))}
+                  {look.heading(frame, group.title)}
+                  {group.playlists.length === 0 && <Text color={palette.dim}>還沒有歌單</Text>}
+                  {group.playlists.map(playlist => {
+                    const key = playlistKey(groupIndex, playlist)
+                    return look.entry(frame, {
+                      key,
+                      title: playlist.title,
+                      detail: `${playlist.songCount} 首・${playlist.owner}`,
+                      cover: playlist.id,
+                      isFocused: focused === key,
+                      onPress: () => void openPlaylist(playlist, tab),
+                    })
+                  })}
                 </Box>
               ))}
             </Box>
@@ -219,48 +263,40 @@ export const register: Register = on => {
         case 'songs':
           return (
             <Box flexDirection="column">
-              {page.songs.length === 0 && <Text dimColor>沒有歌</Text>}
-              {page.songs.map((item, index) => (
-                <Button key={songKey(index)} plain onPress={() => void music.playFrom(page.songs, index)}>
-                  {row(songText(item, index, item.id === song?.id), item.artist)}
-                </Button>
-              ))}
+              {page.songs.length === 0 && <Text color={palette.dim}>沒有歌</Text>}
+              {page.songs.map((item, index) =>
+                look.song(frame, {
+                  key: songKey(index),
+                  number: index + 1,
+                  title: item.title,
+                  artist: item.artist,
+                  isCurrent: item.id === song?.id,
+                  isFocused: focused === songKey(index),
+                  onPress: () => void music.playFrom(page.songs, index),
+                }),
+              )}
             </Box>
           )
         case 'lyrics':
-          return <Text>{page.text}</Text>
+          return <Text color={palette.text}>{page.text}</Text>
       }
     }
 
     const heading = page.kind === 'songs' || page.kind === 'lyrics' ? page.title : null
     const parent = page.kind === 'songs' ? page.parent : null
-    const barHeight = e.surface === 'terminal' ? 1 : 0.3
-    const isBusy = now.status === 'playing' || now.status === 'loading'
 
     return (
-      <Box flexDirection="column">
-        <Box gap={2}>
-          {TABS.map(({ id, label }, index) => (
-            <Button
-              key={`tab-${id}`}
-              plain
-              hotkey={String(index + 1)}
-              dimColor={id !== tab}
-              label={label}
-              onPress={() => void openTab(id)}
-            />
-          ))}
-        </Box>
+      <Box flexDirection="column" backgroundColor={palette.background}>
+        {look.top(frame)}
+        {look.tabs(frame)}
         {tab === 'chart' && (
           <Box gap={1} flexWrap="wrap">
             {CHART_STYLES.map(({ id, label }) => (
-              <Button
-                key={`style-${id}`}
-                plain
-                dimColor={id !== style}
-                label={label}
-                onPress={() => void openChart(id)}
-              />
+              <Button key={`style-${id}`} plain label={label} onPress={() => void openChart(id)}>
+                <Text color={id === style ? palette.accent : palette.dim} bold={id === style}>
+                  {label}
+                </Text>
+              </Button>
             ))}
           </Box>
         )}
@@ -279,7 +315,9 @@ export const register: Register = on => {
             {parent !== null && (
               <Button key="back" plain hotkey="b" label="返回" onPress={() => void openTab(parent)} />
             )}
-            <Text bold>{heading}</Text>
+            <Text bold color={palette.accent} wrap="truncate-end">
+              {heading}
+            </Text>
           </Box>
         )}
         <Box
@@ -290,49 +328,7 @@ export const register: Register = on => {
         >
           {body()}
         </Box>
-        <Box flexDirection="column" marginTop={1}>
-          <Text wrap="truncate-end">{song === undefined ? '還沒放歌' : nowPlayingText(song)}</Text>
-          {now.status === 'failed' && <Text color="error">{now.reason}</Text>}
-          {song !== undefined && now.status !== 'failed' && (
-            <Box gap={1}>
-              <Box width={20} height={barHeight} backgroundColor="userMessageBackground">
-                <Box width={`${playedPercent(now)}%`} height={barHeight} backgroundColor="claude" />
-              </Box>
-              <Text dimColor>{`${clock(now.elapsed)} / ${clock(now.length)} ${STATUS_LABEL[now.status]}`}</Text>
-            </Box>
-          )}
-          <Box gap={2} flexWrap="wrap">
-            <Button key="previous" hotkey="j" plain label="上一首" onPress={() => void music.skip(-1)} />
-            <Button
-              key="toggle"
-              hotkey="k"
-              plain
-              label={isBusy ? '暫停' : '播放'}
-              onPress={() => void music.togglePause()}
-            />
-            <Button key="next" hotkey="l" plain label="下一首" onPress={() => void music.skip(1)} />
-            {song !== undefined && (
-              <Button
-                key="heart"
-                hotkey="h"
-                plain
-                label={heartText(isLiked)}
-                onPress={() => void toggleLike()}
-              />
-            )}
-            <Button
-              key="repeat"
-              hotkey="r"
-              plain
-              dimColor={repeating === 'off'}
-              label={REPEAT_LABEL[repeating]}
-              onPress={() => void changeRepeat()}
-            />
-          </Box>
-          <Text dimColor wrap="truncate-end">
-            {`${HELP}  t 主題：${themeName}`}
-          </Text>
-        </Box>
+        {look.bottom(frame)}
       </Box>
     )
   })
