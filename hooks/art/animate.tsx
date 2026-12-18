@@ -12,7 +12,7 @@ type Clocked<S> = S & { t: number }
 type Draw<S> = (state: Clocked<S>, isMoving: boolean) => { cells: Run[][]; next: S }
 
 // Per instance: the draw that saw the newest props, and how to stop its timer.
-const draws = new WeakMap<object, Draw<never>>()
+const draws = new WeakMap<object, unknown>()
 const timers = new WeakMap<object, () => void>()
 
 /**
@@ -27,13 +27,13 @@ export function animate<S extends object>(
 ): RenderElement {
   const isMoving = props.isPlaying && surface.isWindowFocused && !surface.isMotionReduced
   const stateOf = () => surface.state ?? { ...first, t: 0 }
-  draws.set(surface, draw as Draw<never>)
+  draws.set(surface, draw)
 
   const stop = timers.get(surface)
   if (isMoving && stop === undefined) {
     const tick = () => {
       const now = stateOf()
-      const latest = (draws.get(surface) ?? draw) as Draw<S>
+      const latest = (draws.get(surface) as Draw<S> | undefined) ?? draw
       surface.setState({ ...latest(now, true).next, t: now.t + 1 })
     }
     timers.set(surface, surface.every(FRAME_MS, tick))

@@ -116,7 +116,7 @@ const report = (songId: number, elapsed: number) =>
   `200\r\n${elapsed}\r\n( new input: https://akhls.streetvoice.com/${songId}.m3u8 )\r\n( state playing )\r\n`
 const STOPPED = '\r\n\r\n( state stopped )\r\n'
 
-type PaneProps = Partial<Omit<typeof PANE.props, 'scroll'>> & { scroll?: { offset: number; bodyRows: number } }
+type PaneProps = { bodyColumns?: number; scroll?: { offset: number; bodyRows: number } }
 
 const mountPane = ($: Parameters<TestBody>[0], props: PaneProps = {}) => $.ui.mount({ ...PANE, props: { ...PANE.props, ...props } })
 
