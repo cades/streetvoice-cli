@@ -30,8 +30,16 @@ export type Heart = { songId: number; isLiked: boolean }
 
 export type Repeat = 'off' | 'all' | 'one'
 
+export type ThemeId = 'synthwave' | 'record-shop'
+
 declare module 'claude-code' {
   interface PluginState {
-    streetvoice: { screen: Shaped<Screen>; player: Shaped<Player>; heart: Shaped<Heart | null>; repeat: Shaped<Repeat> }
+    streetvoice: {
+      screen: Shaped<Screen>
+      player: Shaped<Player>
+      heart: Shaped<Heart | null>
+      repeat: Shaped<Repeat>
+      theme: Shaped<ThemeId>
+    }
   }
 }

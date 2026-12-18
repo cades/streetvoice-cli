@@ -331,3 +331,53 @@ test('closing the session gives up the song, and clearing the conversation does 
   expect(toVlc.at(-1)).toBe('quit\n')
   await ui.unmount()
 })
+
+test('the pane starts in synthwave and says so', async ($, on) => {
+  const { clock } = simulate(on, {})
+  const ui = await openPane($, clock)
+  expect(await ui.find({ type: 'Text', text: /t 主題：合成器浪潮/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a theme saved earlier is used', async ($, on) => {
+  const { clock } = simulate(on, { stored: { 'theme-1': 'record-shop' } })
+  const ui = await openPane($, clock)
+  expect(await ui.find({ type: 'Text', text: /主題：黑膠唱片行/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('/sv theme switches to the next theme and names it', async ($, on) => {
+  simulate(on, {})
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await $.command.run({ command: 'streetvoice', args: 'theme' } as never)).toMatchObject({ text: '主題：黑膠唱片行' })
+  expect(await $.command.run({ command: 'streetvoice', args: 'theme' } as never)).toMatchObject({ text: '主題：合成器浪潮' })
+})
+
+test('switching themes leaves the music and the page alone', async ($, on) => {
+  const { clock, toVlc, vlcSays } = simulate(on, { cookie: 'sessionid=abc' })
+  const ui = await openPane($, clock)
+  await playFirstSong(ui, clock)
+  await vlcSays(report(1, 5))
+  const sent = toVlc.length
+
+  await $.command.run({ command: 'streetvoice', args: 'theme' } as never)
+  await clock.settle()
+  expect(toVlc).toHaveLength(sent)
+  expect(await ui.find({ key: 'song-0' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /0:05/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a theme chosen in another window shows here within two seconds', async ($, on) => {
+  // Registered before mock.store, so it wraps it and answers first.
+  let chosenElsewhere: string | undefined
+  on('store.get', { key: 'theme-1' }, (_, e, next) => (chosenElsewhere === undefined ? next(e) : { value: chosenElsewhere }))
+  const { clock } = simulate(on, {})
+  const ui = await openPane($, clock)
+  expect(await ui.find({ type: 'Text', text: /主題：合成器浪潮/ })).toBeDefined()
+
+  chosenElsewhere = 'record-shop'
+  await clock.advance(2100)
+  expect(await ui.find({ type: 'Text', text: /主題：黑膠唱片行/ })).toBeDefined()
+  await ui.unmount()
+})

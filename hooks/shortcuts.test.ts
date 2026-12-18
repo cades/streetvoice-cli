@@ -20,7 +20,8 @@ const press = (key: string, screen: Screen, focused: string | null = null, modif
     goBack: note('back'),
     music: { togglePause: note('pause'), seekBy: async (seconds: number) => void done.push(`seek ${seconds}`) },
   }
-  shortcutFor({ key, ...modifiers }, { app, screen, focused, pane: { focus: note('focus'), close: note('close') } })?.()
+  const pane = { focus: note('focus'), close: note('close') }
+  shortcutFor({ key, ...modifiers }, { app, screen, focused, pane, changeTheme: note('theme') })?.()
   return done[0] ?? null
 }
 
@@ -62,4 +63,9 @@ test('typing a search keeps every key, and so do chords', () => {
   expect(typed.map(key => press(key, emptySearch, 'song-1'))).toEqual(typed.map(() => null))
   expect(press('q', songsOn('search'), 'song-0')).toBe('close')
   expect(press('q', songsOn('chart'), null, { ctrl: true })).toBe(null)
+})
+
+test('t changes the theme, except while typing a search', () => {
+  expect(press('t', songsOn('chart'))).toBe('theme')
+  expect(press('t', songsOn('search'), 'keyword')).toBe(null)
 })

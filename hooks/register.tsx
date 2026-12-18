@@ -1,4 +1,4 @@
-import { atom, read } from 'claude-code'
+import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import { createApp, FIRST_SCREEN } from '../core/app.ts'
@@ -18,19 +18,22 @@ import {
 } from '../core/labels.ts'
 import { currentSong, IDLE } from '../core/player.ts'
 import { CHART_STYLES } from '../core/streetvoice.ts'
-import type { Heart, Repeat } from '../core/types.ts'
+import type { Heart, Repeat, ThemeId } from '../core/types.ts'
 import { createHost } from './host.ts'
 import { KEYWORD_KEY, listKeysOf, playlistKey, shortcutFor, songKey } from './shortcuts.ts'
+import { DEFAULT_THEME, nextTheme, THEME_NAME, THEME_STORE_KEY, themeOf } from './themes/choice.ts'
 
 const PANE = 'streetvoice'
 const SCROLLBAR_COLUMNS = 3
 const HELP = '空白鍵 暫停  ←→ 快轉  / 搜尋  Tab 換曲風  q 關閉'
+const THEME_SYNC_MS = 2000
 
 // The engine follows an atom only within the file that makes it, so host.ts makes these as well.
 const screen = atom({ plugin: 'streetvoice', key: 'screen' } as const, FIRST_SCREEN, { shape: 'screen-1' })
 const player = atom({ plugin: 'streetvoice', key: 'player' } as const, IDLE, { shape: 'player-1' })
 const repeat = atom({ plugin: 'streetvoice', key: 'repeat' } as const, 'off' as Repeat, { shape: 'repeat-1' })
 const heart = atom({ plugin: 'streetvoice', key: 'heart' } as const, null as Heart | null, { shape: 'heart-1' })
+const theme = atom({ plugin: 'streetvoice', key: 'theme' } as const, DEFAULT_THEME as ThemeId, { shape: 'theme-1' })
 
 // The engine reports only the moves the person makes, so focusOn notes the rest.
 let focused: string | null = null
@@ -38,6 +41,30 @@ let focused: string | null = null
 async function focusOn($: EngineInterface, key: string) {
   const { deny } = await $.ui.focus({ requestId: PANE, key })
   if (deny === undefined) focused = key
+}
+
+// The store goes first, so a sync that reads it in between never finds the old theme there.
+async function changeTheme($: EngineInterface): Promise<ThemeId> {
+  const next = nextTheme(await read($, theme))
+  await $.store.set(THEME_STORE_KEY, next)
+  await update($, theme, () => next)
+  return next
+}
+
+async function syncTheme($: EngineInterface) {
+  const before = await read($, theme)
+  const stored = themeOf(await $.store.get(THEME_STORE_KEY))
+  if (stored !== before) await update($, theme, current => (current === before ? stored : current))
+}
+
+// Every session polls the store, so a theme chosen in one window reaches the others.
+let isFollowingTheme = false
+
+async function followTheme($: EngineInterface) {
+  if (isFollowingTheme) return
+  isFollowingTheme = true
+  await syncTheme($)
+  $.clock.every(THEME_SYNC_MS, () => void syncTheme($))
 }
 
 async function openPane($: EngineInterface) {
@@ -57,12 +84,15 @@ export const register: Register = on => {
         }),
       )
       const isReloaded = (await read($, screen)).page.kind !== 'loading' || (await read($, player)).status !== 'idle'
-      if (isReloaded) await app.join()
+      if (isReloaded) {
+        await app.join()
+        await followTheme($)
+      }
       await $.command.register({
         name: 'streetvoice',
         aliases: ['sv'],
         description: '打開街聲播放器',
-        argumentHint: '[pause | next | prev | like | repeat | logout | 想搜尋的歌]',
+        argumentHint: '[pause | next | prev | like | repeat | theme | logout | 想搜尋的歌]',
         immediate: true,
       })
     }
@@ -80,6 +110,7 @@ export const register: Register = on => {
     if (app === null) return { text: '街聲還沒準備好，等一下再試。', isTextDisplayOnly: true }
     const wanted = e.args.trim()
     await app.join()
+    await followTheme($)
 
     if (wanted === 'pause') await app.music.togglePause()
     else if (wanted === 'next') await app.music.skip(1)
@@ -88,6 +119,8 @@ export const register: Register = on => {
     else if (wanted === 'repeat') {
       await app.changeRepeat()
       return { text: `循環：${REPEAT_LABEL[await read($, repeat)]}`, isTextDisplayOnly: true }
+    } else if (wanted === 'theme') {
+      return { text: `主題：${THEME_NAME[await changeTheme($)]}`, isTextDisplayOnly: true }
     } else if (wanted === 'logout') await app.signOut()
     else {
       const isPlaced = await openPane($)
@@ -110,7 +143,8 @@ export const register: Register = on => {
       focus: (key: string) => focusOn($, key),
       close: () => $.ui.close({ id: PANE }),
     }
-    const shortcut = app === null ? null : shortcutFor(e, { app, screen: now, focused, pane })
+    const shortcut =
+      app === null ? null : shortcutFor(e, { app, screen: now, focused, pane, changeTheme: () => changeTheme($) })
     if (shortcut !== null) {
       void shortcut()
       return {}
@@ -130,6 +164,7 @@ export const register: Register = on => {
     const song = currentSong(now)
     const repeating = await read($, repeat)
     const isLiked = isLikedSong(await read($, heart), song)
+    const themeName = THEME_NAME[await read($, theme)]
 
     const row = (title: string, note: string) => {
       const { main, detail } = fitPair(title, note, e.props.bodyColumns - SCROLLBAR_COLUMNS)
@@ -295,7 +330,7 @@ export const register: Register = on => {
             />
           </Box>
           <Text dimColor wrap="truncate-end">
-            {HELP}
+            {`${HELP}  t 主題：${themeName}`}
           </Text>
         </Box>
       </Box>
