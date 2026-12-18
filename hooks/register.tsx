@@ -8,6 +8,7 @@ import { currentSong, IDLE } from '../core/player.ts'
 import { CHART_STYLES } from '../core/streetvoice.ts'
 import type { Heart, Repeat, ThemeId } from '../core/types.ts'
 import { createHost } from './host.ts'
+import { SPECTRUM_SIZE, SUNSET_SIZE } from './art/frames.ts'
 import { KEYWORD_KEY, listKeysOf, playlistKey, shortcutFor, songKey } from './shortcuts.ts'
 import { DEFAULT_THEME, nextTheme, THEME_NAME, THEME_STORE_KEY, themeOf } from './themes/choice.ts'
 import type { Frame } from './themes/contract.ts'
@@ -16,6 +17,7 @@ import { THEMES } from './themes/index.ts'
 const PANE = 'streetvoice'
 const SCROLLBAR_COLUMNS = 3
 const CARD_BAR_COLUMNS = 1
+const MIN_LIST_ROWS = 5
 const HELP = '←→ 快轉  / 搜尋  Tab 曲風  q 關閉'
 const THEME_SYNC_MS = 2000
 
@@ -155,7 +157,8 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     if (app === null) return next(e)
     const { music, changeRepeat, openChart, openLikes, openPlaylist, openTab, search, signIn, toggleLike } = app
-    const { Box, Button, Input, Text } = $.ui.resolve(e)
+    const elements = $.ui.resolve(e)
+    const { Box, Button, Input, Text } = elements
     const { tab, style, keyword, page } = await read($, screen)
     const now = await read($, player)
     const song = currentSong(now)
@@ -166,11 +169,40 @@ export const register: Register = on => {
     const { palette } = look
     const isBusy = now.status === 'playing' || now.status === 'loading'
 
+    // VS Code and the phone have no Client, and a short pane keeps its rows for the list.
+    const Client = 'Client' in elements ? elements.Client : null
+    const showsArt = Client !== null && e.props.scroll.bodyRows - look.rowsWithArt >= MIN_LIST_ROWS
+    const artProps = { isPlaying: now.status === 'playing', seed: song?.id ?? 0 }
+    const art =
+      showsArt && Client !== null
+        ? {
+            sunset: (
+              <Client
+                key="sunset"
+                module="./art/sunset.tsx"
+                props={artProps}
+                width={SUNSET_SIZE.columns}
+                height={SUNSET_SIZE.rows}
+              />
+            ),
+            spectrum: (
+              <Client
+                key="spectrum"
+                module="./art/spectrum.tsx"
+                props={artProps}
+                width={SPECTRUM_SIZE.columns}
+                height={SPECTRUM_SIZE.rows}
+              />
+            ),
+            vinyl: null,
+          }
+        : { sunset: null, spectrum: null, vinyl: null }
+
     const frame: Frame = {
       ui: { Box, Button, Text },
       columns: e.props.bodyColumns,
       listColumns: e.props.bodyColumns - SCROLLBAR_COLUMNS - CARD_BAR_COLUMNS,
-      art: { sunset: null, spectrum: null, vinyl: null },
+      art,
       nowPlaying: { song, status: now.status, reason: now.reason, elapsed: now.elapsed, length: now.length },
       controls: [
         { key: 'previous', hotkey: 'j', label: '上一首', isMain: false, isDim: false, onPress: () => void music.skip(-1) },

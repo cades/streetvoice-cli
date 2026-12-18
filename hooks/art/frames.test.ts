@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { mix, ramp } from './color.ts'
-import { ARM_COLOR, cellsOf, coverPattern, spectrumFrame, sunsetFrame, vinylFrame } from './frames.ts'
+import { ARM_COLOR, cellsOf, coverPattern, spectrumFrame, sunsetCells, sunsetFrame, vinylFrame } from './frames.ts'
 import type { Pixels } from './frames.ts'
 
 test('two pixel rows become one row of half blocks, same colours merged', () => {
@@ -40,4 +40,11 @@ test('the sunset grid moves as it travels', () => {
   expect(sunsetFrame(0)).toHaveLength(14)
   expect(sunsetFrame(0)[0]).toHaveLength(56)
   expect(sunsetFrame(0)).not.toEqual(sunsetFrame(0.5))
+})
+
+test('the sunset spells STREETVOICE across its first row and keeps every row 56 cells wide', () => {
+  const rows = sunsetCells(0)
+  expect(rows).toHaveLength(7)
+  expect(rows[0]?.map(({ text }) => text).join('').replaceAll('▀', '')).toBe('STREETVOICE')
+  expect(rows.every(runs => [...runs.map(({ text }) => text).join('')].length === 56)).toBe(true)
 })

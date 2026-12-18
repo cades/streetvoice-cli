@@ -441,3 +441,67 @@ test('five hundred songs still draw', async ($, on) => {
   expect(await ui.find({ key: 'song-499' })).toBeDefined()
   await ui.unmount()
 })
+
+const drawnIn = async (ui: Awaited<ReturnType<typeof mountPane>>, key: string) => JSON.stringify(await ui.drawn({ in: key }))
+
+test('the art moves while a song plays', async ($, on) => {
+  const { clock, vlcSays } = simulate(on, { cookie: 'sessionid=abc' })
+  const ui = await openPane($, clock)
+  await playFirstSong(ui, clock)
+  await vlcSays(report(1, 5))
+  for (const key of ['sunset', 'spectrum']) {
+    const before = await drawnIn(ui, key)
+    await ui.advance(500)
+    expect(await drawnIn(ui, key)).not.toBe(before)
+  }
+  await ui.unmount()
+})
+
+test('the art holds still when motion is reduced or the window is elsewhere', async ($, on) => {
+  const { clock, vlcSays } = simulate(on, { cookie: 'sessionid=abc' })
+  const ui = await openPane($, clock)
+  await playFirstSong(ui, clock)
+  await vlcSays(report(1, 5))
+  const holdsStill = async () => {
+    const before = await drawnIn(ui, 'sunset')
+    await ui.advance(500)
+    expect(await drawnIn(ui, 'sunset')).toBe(before)
+  }
+
+  await ui.setMotionReduced(true)
+  await holdsStill()
+  await ui.setMotionReduced(false)
+  await ui.setWindowFocused(false)
+  await holdsStill()
+  await ui.unmount()
+})
+
+test('the art holds still when nothing plays', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc' })
+  const ui = await openPane($, clock)
+  for (const key of ['sunset', 'spectrum']) {
+    const before = await drawnIn(ui, key)
+    await ui.advance(500)
+    expect(await drawnIn(ui, key)).toBe(before)
+  }
+  await ui.unmount()
+})
+
+test('a short pane drops the art and keeps the list', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc' })
+  const ui = await openPane($, clock, { scroll: { offset: 0, bodyRows: 18 } })
+  expect(await ui.find({ key: 'sunset' })).toBeUndefined()
+  expect(await ui.find({ key: 'likes' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('VS Code gets the theme without the art', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc' })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.command.run({ command: 'streetvoice', args: '' } as never)
+  await clock.settle()
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  expect(await ui.find({ key: 'sunset' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /主題：合成器浪潮/ })).toBeDefined()
+  await ui.unmount()
+})

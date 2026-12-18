@@ -43,20 +43,20 @@ const put = (pixels: string[][], x: number, y: number, color: string) => {
 
 const wrap = (value: number, size: number) => ((value % size) + size) % size
 
+const merged = (cells: readonly Run[]): Run[] =>
+  cells.reduce<Run[]>((runs, cell) => {
+    const last = runs.at(-1)
+    if (last?.color === cell.color && last.backgroundColor === cell.backgroundColor) last.text += cell.text
+    else runs.push({ ...cell })
+    return runs
+  }, [])
+
+const halfBlocks = (top: readonly string[], bottom: readonly string[]): Run[] =>
+  top.map((color, x) => ({ text: HALF_BLOCK, color, backgroundColor: bottom[x] ?? color }))
+
 export const cellsOf = (pixels: Pixels): Run[][] => {
   const rows: Run[][] = []
-  for (let y = 0; y + 1 < pixels.length; y += 2) {
-    const top = pixels[y] ?? []
-    const bottom = pixels[y + 1] ?? []
-    const runs: Run[] = []
-    top.forEach((color, x) => {
-      const backgroundColor = bottom[x] ?? color
-      const last = runs.at(-1)
-      if (last?.color === color && last.backgroundColor === backgroundColor) last.text += HALF_BLOCK
-      else runs.push({ text: HALF_BLOCK, color, backgroundColor })
-    })
-    rows.push(runs)
-  }
+  for (let y = 0; y + 1 < pixels.length; y += 2) rows.push(merged(halfBlocks(pixels[y] ?? [], pixels[y + 1] ?? [])))
   return rows
 }
 
@@ -104,6 +104,28 @@ export const sunsetFrame = (travel: number): Pixels => {
   }
 
   return pixels
+}
+
+const TITLE = 'STREETVOICE'
+const PALE_CYAN = '#d1f7ff'
+
+/** The sunset as cells, its first row spelling the title in spaced-out letters. */
+export const sunsetCells = (travel: number): Run[][] => {
+  const pixels = sunsetFrame(travel)
+  const top = pixels[0] ?? []
+  const bottom = pixels[1] ?? []
+  const start = Math.floor((SUNSET_SIZE.columns - (TITLE.length * 2 - 1)) / 2)
+  const titled = halfBlocks(top, bottom).map((cell, x) => {
+    const index = (x - start) / 2
+    const letter = Number.isInteger(index) ? TITLE[index] : undefined
+    if (letter === undefined) return cell
+    return {
+      text: letter,
+      color: ramp([CYAN, PALE_CYAN, PINK], index / (TITLE.length - 1)),
+      backgroundColor: mix(top[x] ?? NIGHT, bottom[x] ?? NIGHT, 0.5),
+    }
+  })
+  return [merged(titled), ...cellsOf(pixels.slice(2))]
 }
 
 const BARS = 28
