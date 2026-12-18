@@ -1,7 +1,7 @@
 import { FIRST_SCREEN } from '../core/app.ts'
 import type { SharedCell } from '../core/host.ts'
 import { IDLE } from '../core/player.ts'
-import type { Heart, Player, Repeat, Screen } from '../core/types.ts'
+import type { Heart, Player, Repeat, Screen, ThemeId } from '../core/types.ts'
 
 type LocalCell<T> = SharedCell<T> & { now: () => T }
 
@@ -23,6 +23,7 @@ export const createState = (onChange: () => void) => ({
   player: createCell<Player>(IDLE, onChange),
   repeat: createCell<Repeat>('off', onChange),
   heart: createCell<Heart | null>(null, onChange),
+  theme: createCell<ThemeId>('synthwave', onChange),
 })
 
 export type State = ReturnType<typeof createState>

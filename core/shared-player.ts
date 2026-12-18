@@ -3,7 +3,7 @@ import { nowPlayingText } from './labels.ts'
 import { drawIfNew, isSame } from './memory.ts'
 import { currentSong, IDLE, isOver, messageOf } from './player.ts'
 import type { LocalPlayer } from './player.ts'
-import type { Heart, Player, Repeat, Song } from './types.ts'
+import type { Heart, Player, Repeat, Song, ThemeId } from './types.ts'
 
 const LOOK_EVERY_MS = 300
 const LOOKS_BETWEEN_SIGNS = 4
@@ -24,6 +24,8 @@ export type Shared = {
   player: Player
   repeat: Repeat
   heart: Heart | null
+  /** How the Claude Code pane looks; the terminal player has one look. */
+  theme: ThemeId
   /** Goes up whenever somebody signs in or out. */
   accountChanges: number
 }
@@ -35,6 +37,7 @@ export const NOBODY_PLAYING: Shared = {
   player: IDLE,
   repeat: 'off',
   heart: null,
+  theme: 'synthwave',
   accountChanges: 0,
 }
 
@@ -79,9 +82,10 @@ export const sharePlayer = (host: Host, vlcPlayer: LocalPlayer, { redraw, onSong
     if (song?.id !== songBefore?.id) onSongChange()
   }
 
-  const mirrorRest = async ({ repeat, heart, accountChanges }: Shared) => {
+  const mirrorRest = async ({ repeat, heart, theme, accountChanges }: Shared) => {
     await drawIfNew(state.repeat, repeat)
     await drawIfNew(state.heart, heart)
+    await drawIfNew(state.theme, theme)
     const isNews = knownAccountChanges !== null && knownAccountChanges !== accountChanges
     knownAccountChanges = accountChanges
     if (isNews) onAccountChange()
@@ -168,7 +172,7 @@ export const sharePlayer = (host: Host, vlcPlayer: LocalPlayer, { redraw, onSong
     else await shared.update(now => ({ ...now, orders: [...now.orders, order] }))
   }
 
-  const sharedCell = <Key extends 'repeat' | 'heart'>(key: Key, local: Cell<Shared[Key]>): Cell<Shared[Key]> => ({
+  const sharedCell = <Key extends 'repeat' | 'heart' | 'theme'>(key: Key, local: Cell<Shared[Key]>): Cell<Shared[Key]> => ({
     read: local.read,
     update: async change => {
       await join()
@@ -194,6 +198,7 @@ export const sharePlayer = (host: Host, vlcPlayer: LocalPlayer, { redraw, onSong
 
     repeat: sharedCell('repeat', state.repeat),
     heart: sharedCell('heart', state.heart),
+    theme: sharedCell('theme', state.theme),
 
     tellAccountChanged: async () => {
       await join()

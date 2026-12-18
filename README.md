@@ -89,6 +89,7 @@ claude plugin update streetvoice@streetvoice-player
 | Tab、Shift+Tab | 在榜單換曲風 | 一樣，其他頁是換按鈕 |
 | PageUp、PageDown、Home、End | 快速捲動 | 一樣 |
 | `q` | 離開（Ctrl+C 也可以） | 關掉面板，音樂照放 |
+| `t` | | 換主題：合成器浪潮、黑膠唱片行 |
 
 ## 指令
 
@@ -99,6 +100,7 @@ claude plugin update streetvoice@streetvoice-player
 | `streetvoice-cli logout` | `/sv logout` | 登出，刪掉鑰匙圈裡的登入憑證 |
 | | `/sv pause`、`/sv next`、`/sv prev` | 暫停或繼續、下一首、上一首 |
 | | `/sv like`、`/sv repeat` | 喜歡或取消喜歡、切換循環 |
+| | `/sv theme` | 換到下一個主題 |
 
 ## 限制
 

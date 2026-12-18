@@ -35,12 +35,13 @@ type Context = {
   screen: Screen
   focused: string | null
   pane: { focus: (key: string) => unknown; close: () => unknown }
+  changeTheme: () => unknown
 }
 
 /** What a key does beyond the hotkeys drawn on the Buttons, or null to leave it to Claude Code. */
 export const shortcutFor = (
   { key, shift, ctrl, meta }: KeyPress,
-  { app, screen, focused, pane }: Context,
+  { app, screen, focused, pane, changeTheme }: Context,
 ): (() => unknown) | null => {
   const isTyping = screen.tab === 'search' && (focused === KEYWORD_KEY || screen.page.kind === 'message')
   if (isTyping || ctrl || meta) return null
@@ -75,6 +76,8 @@ export const shortcutFor = (
       return jump(Infinity)
     case 'q':
       return () => pane.close()
+    case 't':
+      return () => changeTheme()
     default:
       return null
   }
