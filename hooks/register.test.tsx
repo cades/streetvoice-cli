@@ -566,3 +566,18 @@ test('a short pane keeps the record shop player without the record', async ($, o
   expect(await ui.find({ key: 'toggle' })).toBeDefined()
   await ui.unmount()
 })
+
+test('a narrow pane drops the art rather than squeeze it', async ($, on) => {
+  const { clock } = simulate(on, { cookie: 'sessionid=abc' })
+  const synthwave = await openPane($, clock, { bodyColumns: 40 })
+  expect(await synthwave.find({ key: 'sunset' })).toBeUndefined()
+  expect(await synthwave.find({ key: 'spectrum' })).toBeUndefined()
+  expect(await synthwave.find({ key: 'likes' })).toBeDefined()
+  await synthwave.unmount()
+
+  await $.command.run({ command: 'streetvoice', args: 'theme' } as never)
+  const recordShop = await mountPane($, { bodyColumns: 40 })
+  expect(await recordShop.find({ key: 'vinyl' })).toBeUndefined()
+  expect(await recordShop.find({ key: 'toggle' })).toBeDefined()
+  await recordShop.unmount()
+})

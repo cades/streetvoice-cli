@@ -64,6 +64,8 @@ const chips = ({ Box, Button, Text }: Ui, controls: readonly Control[]) => (
   </Box>
 )
 
+const TRANSPORT_CHIPS_COLUMNS = 33
+
 const TRANSPORT = new Set<Control['key']>(['previous', 'toggle', 'next'])
 
 /** Status, song, artist, progress and the buttons; with room beside the record, spaced to its height. */
@@ -181,6 +183,7 @@ export const recordShop: Theme = {
   id: 'record-shop',
   palette,
   rowsWithArt: 13,
+  columnsWithArt: VINYL_SIZE.columns + VINYL_GAP + TRANSPORT_CHIPS_COLUMNS,
   top,
   tabs,
   heading,

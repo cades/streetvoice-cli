@@ -75,6 +75,8 @@ export type Theme = {
   palette: Palette
   /** Rows the theme's own blocks take when the art shows. */
   rowsWithArt: number
+  /** Columns the art needs; a narrower pane draws the theme without it. */
+  columnsWithArt: number
   top: (frame: Frame) => RenderElement | null
   tabs: (frame: Frame) => RenderElement
   heading: (frame: Frame, title: string) => RenderElement

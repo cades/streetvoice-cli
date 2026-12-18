@@ -171,7 +171,10 @@ export const register: Register = on => {
 
     // VS Code and the phone have no Client, and a short pane keeps its rows for the list.
     const Client = 'Client' in elements ? elements.Client : null
-    const showsArt = Client !== null && e.props.scroll.bodyRows - look.rowsWithArt >= MIN_LIST_ROWS
+    const showsArt =
+      Client !== null &&
+      e.props.bodyColumns >= look.columnsWithArt &&
+      e.props.scroll.bodyRows - look.rowsWithArt >= MIN_LIST_ROWS
     const artProps = { isPlaying: now.status === 'playing', seed: song?.id ?? 0 }
     const art =
       showsArt && Client !== null
